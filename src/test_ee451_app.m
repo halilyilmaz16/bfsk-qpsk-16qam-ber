@@ -49,9 +49,31 @@ function test_ee451_app
     assert(bits.Value == 400);
 
     dd = find1('EE451Select'); dd.Value = 3; dd.ValueChangedFcn(dd, []);
+
+    % Error strip range: start bit, length, paging, next error.
+    b.ButtonPushedFcn(b, []);                       % BFSK, 10000 bits
+    start = find1('EE451StripStart'); len = find1('EE451StripLength');
+    dd.Value = 1; dd.ValueChangedFcn(dd, []);
+    len.Value = 100; len.ValueChangedFcn(len, []);
+    start.Value = 5000; start.ValueChangedFcn(start, []);
+    ax = findall(f, 'Type', 'axes'); strip = [];
+    for j = 1:numel(ax)
+        if contains(strjoin(cellstr(ax(j).Title.String)), 'Where are the errors'), strip = ax(j); end
+    end
+    assert(isequal(strip.XLim, [4999.5 5100.5]) && contains(strip.Title.String, 'bits 5000–5099'));
+    nxt = find1('EE451StripNext'); nxt.ButtonPushedFcn(nxt, []);
+    assert(start.Value == 5100);
+    start.Value = 1e6; start.ValueChangedFcn(start, []);
+    assert(start.Value == 9901, 'Start must be clamped to the last full window.');
+    data = getappdata(f, 'EE451Results'); one = data.bfsk(1);
+    wrong = find(one.bits ~= one.bits_hat);
+    start.Value = 1; start.ValueChangedFcn(start, []);
+    ne = find1('EE451StripNextError'); ne.ButtonPushedFcn(ne, []);
+    k = wrong(find(wrong > 100, 1));
+    assert(start.Value <= k && k <= start.Value + 99, 'Next error must be inside the window.');
     [files, products] = matlab.codetools.requiredFilesAndProducts( ...
         fullfile(root, 'gui', 'ee451_ber_app.m'));
     assert(numel(files) == 1 && numel(products) == 1 && strcmp(products.Name, 'MATLAB'));
     fprintf('PASS: unified GUI runs all schemes, reproduces 16-QAM counts, recovers from bad input,\n');
-    fprintf('      keeps per-scheme settings and depends only on base MATLAB.\n');
+    fprintf('      keeps per-scheme settings, moves the error strip window and depends only on base MATLAB.\n');
 end

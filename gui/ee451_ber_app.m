@@ -31,6 +31,7 @@ function fig = ee451_ber_app(options)
     settings = {S.defaults};
     results = {[], [], []};
     sel = [1 1 1];
+    stripFirst = 1;     % first bit shown in the error strip
     cur = find(strcmp({S.key}, options.Scheme));
 
     % ======================= WINDOW =======================
@@ -191,9 +192,10 @@ function fig = ee451_ber_app(options)
         'ColumnWidth', {85, 90, 80, 105, 100, 95, 'auto'}, 'RowName', {}, ...
         'Tag', 'EE451Table');
     tbl.Layout.Row = 2; tbl.Layout.Column = [1 2];
-    GD = uigridlayout(E, [1 3]);
+    GD = uigridlayout(E, [1 10]);
     GD.Layout.Row = 3; GD.Layout.Column = [1 2];
-    GD.Padding = [0 0 0 0]; GD.ColumnWidth = {'1x', 220, '1x'};
+    GD.Padding = [0 0 0 0]; GD.ColumnSpacing = 6;
+    GD.ColumnWidth = {130, 170, '1x', 128, 80, 40, 72, 34, 34, 96};
     set_bg(GD, C.card);
     lb = uilabel(GD, 'Text', 'Inspect experiment:', 'FontWeight', 'bold', ...
         'HorizontalAlignment', 'right');
@@ -201,9 +203,30 @@ function fig = ee451_ber_app(options)
     dd = uidropdown(GD, 'Items', {'(press Run first)'}, 'Enable', 'off', ...
         'Tag', 'EE451Select', 'ValueChangedFcn', @(src, ~) show_experiment(src.Value));
     dd.Layout.Column = 2;
-    ddHint = uilabel(GD, 'Text', 'updates the right-hand plot, the bit strip and the Signals tab', ...
-        'FontColor', C.muted, 'FontAngle', 'italic');
-    ddHint.Layout.Column = 3;
+    % Error strip window: start bit, length, page back/forward, jump to next error.
+    lb = uilabel(GD, 'Text', 'Error strip from bit:', 'FontWeight', 'bold', ...
+        'HorizontalAlignment', 'right');
+    lb.Layout.Column = 4;
+    stripStart = uieditfield(GD, 'numeric', 'Value', 1, 'Limits', [1 4e6], ...
+        'RoundFractionalValues', 'on', 'ValueDisplayFormat', '%d', 'Enable', 'off', ...
+        'Tag', 'EE451StripStart', 'ValueChangedFcn', @(src, ~) strip_show(src.Value));
+    stripStart.Layout.Column = 5;
+    lb = uilabel(GD, 'Text', 'show', 'HorizontalAlignment', 'right');
+    lb.Layout.Column = 6;
+    stripLen = uidropdown(GD, 'Items', {'50', '100', '200', '500', '1000'}, ...
+        'ItemsData', [50 100 200 500 1000], 'Value', 200, 'Enable', 'off', ...
+        'Tag', 'EE451StripLength', 'ValueChangedFcn', @(~, ~) strip_show(stripFirst));
+    stripLen.Layout.Column = 7;
+    stripPrev = uibutton(GD, 'Text', '◀', 'Enable', 'off', 'Tag', 'EE451StripPrev', ...
+        'Tooltip', 'previous bits', 'ButtonPushedFcn', @(~, ~) strip_show(stripFirst - stripLen.Value));
+    stripPrev.Layout.Column = 8;
+    stripNext = uibutton(GD, 'Text', '▶', 'Enable', 'off', 'Tag', 'EE451StripNext', ...
+        'Tooltip', 'next bits', 'ButtonPushedFcn', @(~, ~) strip_show(stripFirst + stripLen.Value));
+    stripNext.Layout.Column = 9;
+    stripErr = uibutton(GD, 'Text', 'Next error ▶|', 'Enable', 'off', ...
+        'Tag', 'EE451StripNextError', 'Tooltip', 'jump to the next wrong bit after this window', ...
+        'ButtonPushedFcn', @(~, ~) strip_next_error());
+    stripErr.Layout.Column = 10;
     axStrip = uiaxes(E); axStrip.Layout.Row = 4; axStrip.Layout.Column = [1 2];
 
     G = uigridlayout(tabSig, [2 2]);
@@ -447,7 +470,8 @@ function fig = ee451_ber_app(options)
         end
         reset_axes(axStrip, C);
         axStrip.XTick = []; axStrip.YTick = [];
-        title(axStrip, 'Where are the errors? (first 200 bits)');
+        title(axStrip, 'Where are the errors? (choose the bit range above)');
+        strip_enable('off');
         tbl.Data = cell(0, 7);
         dd.ItemsData = [];
         dd.Items = {'(press Run first)'};
@@ -484,6 +508,7 @@ function fig = ee451_ber_app(options)
         dd.ItemsData = 1:numel(R);
         dd.Enable = 'on';
         dd.Value = sel(cur);
+        strip_enable('on');
         show_experiment(sel(cur));
     end
 
@@ -549,8 +574,44 @@ function fig = ee451_ber_app(options)
             draw_level_histogram(axA, real(one.rx), 'I', one, s, C);
             draw_level_histogram(axB, imag(one.rx), 'Q', one, s, C);
         end
-        draw_strip(axStrip, one, C);
+        strip_show(stripFirst);
         draw_wave(axWave, one, s, C);
+    end
+
+    function strip_show(first)
+        R = results{cur};
+        if isempty(R), return; end
+        one = R(sel(cur));
+        len = stripLen.Value;
+        first = min(max(1, round(first)), max(1, one.nBits - len + 1));
+        stripFirst = first;
+        stripStart.Value = first;
+        draw_strip(axStrip, one, C, first, len);
+    end
+
+    function strip_next_error()
+        R = results{cur};
+        if isempty(R), return; end
+        one = R(sel(cur));
+        wrong = find(one.bits ~= one.bits_hat);
+        if isempty(wrong)
+            set_status(sprintf('No bit errors at %g dB: nothing to jump to.', one.EbN0dB), C.muted);
+            return
+        end
+        kk = wrong(find(wrong > stripFirst + stripLen.Value - 1, 1));
+        if isempty(kk)
+            kk = wrong(1);   % past the last error: wrap to the first one
+            set_status('Last error reached; jumped back to the first error.', C.muted);
+        end
+        strip_show(kk - min(10, floor(stripLen.Value/10)));
+    end
+
+    function strip_enable(state)
+        stripStart.Enable = state;
+        stripLen.Enable = state;
+        stripPrev.Enable = state;
+        stripNext.Enable = state;
+        stripErr.Enable = state;
     end
 
     function draw_compare()
@@ -1038,21 +1099,23 @@ function draw_level_histogram(ax, values, axisName, one, s, C)
     title(ax, {sprintf('%s correlator output  (%g dB)', axisName, one.EbN0dB), note});
 end
 
-function draw_strip(ax, one, C)
+function draw_strip(ax, one, C, first, len)
     reset_axes(ax, C);
-    m = min(200, one.nBits);
-    ok = (one.bits(1:m) == one.bits_hat(1:m)).';
+    last = min(one.nBits, first + len - 1);
+    idx = first:last;
+    m = numel(idx);
+    ok = (one.bits(idx) == one.bits_hat(idx)).';
     img = zeros(1, m, 3);
     for c = 1:3
         img(1, ok, c) = C.good(c);
         img(1, ~ok, c) = C.bad(c);
     end
-    image(ax, img);
-    ax.XLim = [0.5 m+0.5]; ax.YLim = [0.5 1.5];
-    ax.YTick = []; ax.XTick = unique([1 25:25:m]);
+    image(ax, [first last], [1 1], img);
+    ax.XLim = [first-0.5 last+0.5]; ax.YLim = [0.5 1.5];
+    ax.YTick = [];
     xlabel(ax, 'bit index   (green = correct, red = error)');
-    title(ax, sprintf('Where are the errors?  %g dB: %d of the first %d bits wrong · total %d errors in %d bits', ...
-        one.EbN0dB, nnz(~ok), m, one.nErr, one.nBits));
+    title(ax, sprintf('Where are the errors?  %g dB: bits %d–%d, %d wrong · total %d errors in %d bits', ...
+        one.EbN0dB, first, last, nnz(~ok), one.nErr, one.nBits));
 end
 
 function draw_wave(ax, one, s, C)
@@ -1234,7 +1297,7 @@ function lines = about_text()
         'HOW TO USE', ...
         '  1. Pick a scheme on the left. Each scheme keeps its own settings.', ...
         '  2. Set the bit count and three Eb/N0 values, then press Run.', ...
-        '  3. Experiment tab: BER curve, receiver view, table and the first 200 bits.', ...
+        '  3. Experiment tab: BER curve, receiver view, table and an error strip (pick the bit range).', ...
         '  4. Signals tab: correlator outputs and the transmitted/received waveform.', ...
         '  5. "Run all 3" runs every scheme and fills the Compare schemes tab.', '', ...
         'NOTES', ...

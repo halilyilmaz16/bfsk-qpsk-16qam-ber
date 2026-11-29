@@ -6,7 +6,7 @@ Run `start_app` from the project root, or `ee451_ber_app` from this folder. It i
 
 1. Pick **BFSK**, **QPSK** or **16-QAM** on the left. Each scheme keeps its own settings (bit count, three Eb/N0 values, T, fs, fc, seed).
 2. Press **Run** for the selected scheme or **Run all 3** for every scheme.
-3. Tabs: **Experiment** (BER curve, receiver view, table, first 200 bits), **Signals** (correlator outputs and waveforms), **Compare schemes** (all curves and measured points on one plot, signal-space diagrams, Eb/N0 for BER = 10⁻³), **About**.
+3. Tabs: **Experiment** (BER curve, receiver view, table, error strip with a selectable bit range: start bit, length 50–1000, ◀ ▶ paging and "Next error"), **Signals** (correlator outputs and waveforms), **Compare schemes** (all curves and measured points on one plot, signal-space diagrams, Eb/N0 for BER = 10⁻³), **About**.
 
 | Scheme | Transmitter | Receiver | Defaults |
 |---|---|---|---|

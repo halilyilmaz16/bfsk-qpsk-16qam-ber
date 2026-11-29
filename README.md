@@ -14,7 +14,7 @@ start_app          % from the repository root
 
 | Tab | What it shows |
 |---|---|
-| Experiment | BER curve (theory line, measured points), the receiver's view (BFSK decision histogram or QPSK/16-QAM constellation), a results table and the first 200 bits |
+| Experiment | BER curve (theory line, measured points), the receiver's view (BFSK decision histogram or QPSK/16-QAM constellation), a results table and an error strip with a selectable bit range (start bit, length, ◀ ▶ paging, jump to next error) |
 | Signals | Correlator outputs (BFSK signal space and decision variable, I/Q level histograms) and the transmitted vs received waveform of the first 4 symbols |
 | Compare schemes | All theory curves on one plot with every measured point, ideal signal-space diagrams and the Eb/N0 each scheme needs for BER = 10⁻³ |
 | About | Signal chain, formulas, how to use, team |
