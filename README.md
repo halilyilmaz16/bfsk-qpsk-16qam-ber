@@ -4,6 +4,23 @@ EE451 Communications term project (IYTE, Fall 2026).
 
 We implement BFSK, QPSK and 16-QAM modulators/demodulators in MATLAB, simulate bit error rate (BER) over an AWGN channel, compare it with theoretical curves, and present everything in a MATLAB GUI. A wired modem between two ESP32 boards (DAC → wire → ADC) is a hardware plan; this repository does not yet establish measured hardware BER.
 
+## Unified GUI: all three schemes in one window
+
+```matlab
+start_app          % from the repository root
+```
+
+`start_app` opens [`gui/ee451_ber_app.m`](gui/ee451_ber_app.m): one window with a scheme selector (BFSK, QPSK, 16-QAM) and four tabs.
+
+| Tab | What it shows |
+|---|---|
+| Experiment | BER curve (theory line, measured points), the receiver's view (BFSK decision histogram or QPSK/16-QAM constellation), a results table and the first 200 bits |
+| Signals | Correlator outputs (BFSK signal space and decision variable, I/Q level histograms) and the transmitted vs received waveform of the first 4 symbols |
+| Compare schemes | All theory curves on one plot with every measured point, ideal signal-space diagrams and the Eb/N0 each scheme needs for BER = 10⁻³ |
+| About | Signal chain, formulas, how to use, team |
+
+**Run all 3** runs every scheme with its own settings and fills the comparison. The app is a single file that needs only base MATLAB (no toolboxes), so it can be copied anywhere. Every scheme uses a real passband signal and correlator receiver; with its default settings the 16-QAM run reproduces `qam16_gui` exactly (5629, 1105 and 4 bit errors). `src/test_ee451_app.m` exercises the GUI through its callbacks.
+
 ## 16-QAM experiment
 
 Open [`teslim/qam16_standalone.m`](teslim/qam16_standalone.m) in MATLAB and click **Run** for the self-contained English experiment. You can also use the commands below from the repository root. It compares three noise levels, I/Q decisions and bit errors using the same layout as the BFSK GUI. No built-in modulation functions are needed. The modular launcher `start_qam16` remains available, and `qam16_tek_dosya.m` is retained as an English-text compatibility export.
@@ -52,7 +69,7 @@ Everything is written from first principles, so the Communications Toolbox is no
 |---|---|---|
 | Modulators and demodulators | `src/` | ✅ Done, sanity tests included |
 | BER over AWGN (simulation vs theory) | `src/`, `results/` | ✅ Done (Week 1) |
-| MATLAB GUI | `gui/` | ✅ BFSK and 16-QAM experiments; QPSK GUI pending |
+| MATLAB GUI | `gui/`, `start_app.m` | ✅ Unified app with BFSK, QPSK and 16-QAM plus scheme comparison; original per-scheme GUIs kept |
 | ESP32 breadboard modem | `hardware/` | 🟡 Plan, wiring diagrams and op-amp schematic added |
 | Report and presentation | `docs/` | 🟡 Proposal added |
 
@@ -82,7 +99,7 @@ run_ber_awgn       % writes ../results/ber_awgn.png, constellations.png, ber_awg
 | Folder | Contents |
 |---|---|
 | `src/` | Modulation/demodulation functions, AWGN channel, BER simulation and theory |
-| `gui/` | MATLAB App Designer GUI |
+| `gui/` | Unified BER app (`ee451_ber_app.m`) and the per-scheme GUIs |
 | `hardware/` | ESP32 breadboard modem: plan, wiring diagrams, firmware |
 | `results/` | BER plots, constellations, saved data |
 | `docs/` | [Proposal PDF in upstream repository](https://github.com/halilyilmaz16/bfsk-qpsk-16qam-ber/blob/main/docs/EE451_P7_Proposal_Report.pdf), report, presentation |

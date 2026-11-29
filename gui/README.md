@@ -1,5 +1,33 @@
 # gui
 
+## `ee451_ber_app.m` – unified BFSK / QPSK / 16-QAM app
+
+Run `start_app` from the project root, or `ee451_ber_app` from this folder. It is a single self-contained file (base MATLAB only), so it also works when copied on its own.
+
+1. Pick **BFSK**, **QPSK** or **16-QAM** on the left. Each scheme keeps its own settings (bit count, three Eb/N0 values, T, fs, fc, seed).
+2. Press **Run** for the selected scheme or **Run all 3** for every scheme.
+3. Tabs: **Experiment** (BER curve, receiver view, table, first 200 bits), **Signals** (correlator outputs and waveforms), **Compare schemes** (all curves and measured points on one plot, signal-space diagrams, Eb/N0 for BER = 10⁻³), **About**.
+
+| Scheme | Transmitter | Receiver | Defaults |
+|---|---|---|---|
+| BFSK | tones f1 = 9 Hz (bit 1), f2 = 3 Hz (bit 0) | two coherent correlators, d = z1 − z2 | 10,000 bits; 0, 4, 8 dB; Tb = 1 s, fs = 100 Hz |
+| QPSK | Gray I/Q on cos / −sin carriers | two correlators, sign decisions | 20,000 bits; 0, 4, 8 dB; Ts = 1 s, fs = 100 Hz, fc = 4 Hz |
+| 16-QAM | Gray 4-PAM per axis on the same carriers | two correlators, thresholds −2, 0, +2 | 40,000 bits; 0, 6, 12 dB; same signal settings |
+
+The three experiments of a scheme share the same bits and standard noise samples (seeded `RandStream`); only the noise amplitude changes. With zero observed errors the app shows a 95% upper bound instead of BER = 0. The 16-QAM chain performs the same operations as `src/qam16_experiment.m`, so the defaults reproduce `qam16_gui` exactly.
+
+```matlab
+% Headless run, e.g. for screenshots:
+f = ee451_ber_app(struct('Visible','off','AutoRun',true,'ExportDir',fullfile(pwd,'..','results','app')));
+data = getappdata(f,'EE451Results');   % data.bfsk, data.qpsk, data.qam16
+close(f)
+```
+
+`../src/test_ee451_app.m` drives the real callbacks (all schemes, bad input recovery, per-scheme settings, MATLAB-only dependency).
+
+The per-scheme GUIs below are kept unchanged.
+
+
 ## `qam16_gui.m` – 16-QAM BER experiment
 
 Run `start_qam16` from the project root, or `qam16_gui` from this folder. The GUI uses the shared modulator, receiver, theory and real-carrier experiment functions in `../src/`; preserve the folder structure. For a self-contained English version, open [`../teslim/qam16_standalone.m`](../teslim/qam16_standalone.m) in MATLAB and click **Run**, or set `teslim/` as the Current Folder and enter `qam16_standalone`. The compatibility export `qam16_tek_dosya.m` also uses English text.
@@ -28,7 +56,7 @@ close(f)
 >> ber_gui
 ```
 
-This file runs BFSK on its own and needs no other files. For 16-QAM, use `qam16_gui.m` above; for QPSK, use the step-by-step script.
+This file runs BFSK on its own and needs no other files. For all three schemes in one window, use `ee451_ber_app.m` above.
 
 1. **Bit count:** for example, 1000 (maximum 100,000).
 2. **Three Eb/N0 values (dB):** noise levels. Higher dB means less noise. Defaults: 0, 4 and 8.
