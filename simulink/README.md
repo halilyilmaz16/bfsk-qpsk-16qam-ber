@@ -113,3 +113,34 @@ bfsk_ber_sweep
 Simülasyon modeli çalışınca iki ayrı model türetilecek: **TX** (Gain 4 ve 10 yerine Arduino *Analog Output* blokları, DAC1 ve DAC2) ve **RX** (Zero-Order Hold yerine Arduino *Analog Input*, pin 34; çıkışlar LED'lere ve seri porta). Hardware Implementation → Hardware board: **ESP32-WROOM (Arduino Compatible)**. Analog Output bloğu ESP32'de 0–255 aralığında `uint16` kod alır, yani Saturation 3/9 çıkışı doğrudan bağlanır. Pin numaraları bloğun *View pin map* bağlantısından kontrol edilmeli.
 
 Kaynaklar: [Analog Output bloğu](https://www.mathworks.com/help/simulink/supportpkg/arduino_ref/analogoutput.html), [Arduino System Peripherals blok listesi](https://www.mathworks.com/help/simulink/arduino-system-peripherals.html).
+
+## 7. QPSK ve 16-QAM (aynı model, farklı TX/RX kodu)
+
+Kanal ve DAC/ADC katları üç şemada da aynı. Değişen sadece TX/RX MATLAB Function blokları ve Eb/N0'a karşılık gelen gürültü std'si:
+
+| Dosya | İçerik |
+|---|---|
+| `qpsk_tx.m`, `qpsk_rx.m` | 1 kHz taşıyıcı, `s = A(I cos − Q sin)`, Gray QPSK (`src/qpsk_mod.m` ile aynı eşleme) |
+| `qam16_tx.m`, `qam16_rx.m` | Aynı taşıyıcı, Gray 16-QAM (`src/qam16_mod.m` ile aynı eşleme), köşe noktaları DAC'ta 128 ± 48 |
+| `esp32_params.m` | `MOD = 'bfsk' \| 'qpsk' \| 'qam16'` seçer, gürültü std'sini bit/sembol ve ortalama sembol gücüne göre hesaplar |
+| `build_esp32_model.m` | `build_esp32_model('qpsk')` gibi çağrılınca yukarıdaki tabloların aynısını kurar ve `<mod>_esp32_sim.slx` olarak kaydeder |
+| `ber_sweep_all.m` | Üç modeli 0–12 dB arasında çalıştırır, teoriyle aynı grafikte çizer |
+
+**Faz ve genlik:** MCP6002 evirici olduğu için sinyal 180° döner, filtre ve ADC zamanlaması birkaç derece daha ekler. QPSK ve 16-QAM alıcıları bu yüzden ilk 32 sembolü eğitim bloğu olarak kullanır: alıcı PRBS'i bildiği için kanal kazancını `h = Σ z·s* / Σ |s|²` ile kestirir, sonraki sembolleri `z/h` ile düzeltip karar verir. Hatalar eğitimden sonra sayılır. Donanımda da aynı yöntem kullanılacak (README'deki "preamble").
+
+Python'da aynı zincirle bulduğum değerler (20 000 bit):
+
+| Eb/N0 [dB] | 4 | 8 | 10 | 12 |
+|---|---|---|---|---|
+| QPSK model / teori | 1.0·10⁻² / 1.25·10⁻² | 2·10⁻⁴ / 1.9·10⁻⁴ | 0 / 3.9·10⁻⁶ | 0 / ~0 |
+| 16-QAM model / teori | 0.060 / 0.059 | 0.0105 / 0.0093 | 2.4·10⁻³ / 1.7·10⁻³ | 2·10⁻⁴ / 1.4·10⁻⁴ |
+
+16-QAM teoriden biraz kötü çıkar: 8-bit DAC ve kanal kestirim hatası iç noktaları kaydırıyor. Raporda donanım kayıplarının ilk göstergesi olarak kullanılabilir.
+
+Hızlı kullanım:
+
+```matlab
+cd simulink
+build_esp32_model('bfsk'); build_esp32_model('qpsk'); build_esp32_model('qam16');
+ber_sweep_all
+```
