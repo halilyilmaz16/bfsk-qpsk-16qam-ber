@@ -29,7 +29,9 @@ Point 3 is easy for every candidate. Points 1 and 2 decide the choice.
 
 Both are fine op-amps, just not at 3.3 V single supply.
 
-### Choice: MCP6002
+> **Update (Dec 2026):** Robotistan had no MCP6002 or other rail-to-rail op-amp, so we built the circuit with an **LM358 powered from 5 V** instead (see `README.md`). At 5 V the LM358's input and output reach ≈3.5 V, so the 3.3 V problem below does not apply; a Schottky clamp protects the ESP32 ADC pin.
+
+### First choice: MCP6002
 
 It meets the requirements, comes in DIP-8 so it plugs straight into the breadboard, is common and cheap, and one package holds both the summer (U1A) and the reference buffer (U1B). The 4.5 mV max offset is irrelevant here: the receiver removes the DC level in software anyway.
 

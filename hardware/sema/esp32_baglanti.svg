@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" role="img" font-family="Helvetica, Arial, sans-serif">
-<title>ESP32 modem breadboard bağlantı şeması</title><desc>Verici kartın GPIO25 DAC çıkışı 1 kΩ ve 47 nF RC filtreden, ardından 10 kΩ ile toplama düğümüne gider; GPIO26 gürültü DAC'ı ayrı bir 10 kΩ ile aynı düğüme bağlanır; düğüm 100 nF ile kuplajlanıp 2×100 kΩ bölücüyle 1.65 V'a oturtulur ve alıcı kartın GPIO34 ADC girişine gider. Butonlar ve LED'ler alt kısımda.</desc>
+<title>ESP32 modem breadboard bağlantı şeması</title><desc>Verici kartın GPIO25 sinyal DAC'ı ve GPIO26 gürültü DAC'ı 5 V'tan beslenen LM358 eviren toplayıcıya gider; çıkış 1 kΩ ve 3V3'e Schottky kıskaç üzerinden alıcı kartın GPIO34 ADC girişine bağlanır. Butonlar ve LED'ler alt kısımda.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#444441" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
 <rect x="40" y="60" width="180" height="300" rx="10" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
 <text x="130" y="80" font-size="15" font-weight="600" fill="#444441" text-anchor="middle" dominant-baseline="central">ESP32 A</text>
@@ -22,7 +22,7 @@
 <text x="788" y="330" font-size="12" font-weight="400" fill="#444441" text-anchor="start" dominant-baseline="central">GND</text>
 <circle cx="780" cy="330" r="3.5" fill="#444441"/>
 <rect x="380" y="115" width="240" height="110" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
-<text x="500.0" y="150.0" font-size="14" font-weight="500" fill="#3C3489" text-anchor="middle" dominant-baseline="central">U1: MCP6002 toplayıcı</text>
+<text x="500.0" y="150.0" font-size="14" font-weight="500" fill="#3C3489" text-anchor="middle" dominant-baseline="central">U1: LM358 toplayıcı</text>
 <text x="500.0" y="170.0" font-size="12" font-weight="400" fill="#534AB7" text-anchor="middle" dominant-baseline="central">eviren toplayıcı + alçak geçiren</text>
 <text x="500.0" y="190.0" font-size="12" font-weight="400" fill="#534AB7" text-anchor="middle" dominant-baseline="central">ayrıntı: esp32_opamp.svg</text>
 <path d="M220 140 L380 140" fill="none" stroke="#534AB7" stroke-width="1.6" stroke-linejoin="round"/>
@@ -31,10 +31,10 @@
 <text x="300" y="190" font-size="12" font-weight="400" fill="#993C1D" text-anchor="middle" dominant-baseline="central">gürültü</text>
 <path d="M620 170 L680 170" fill="none" stroke="#534AB7" stroke-width="1.6" stroke-linejoin="round"/>
 <path d="M680 170 L685 170 L688 164 L694 176 L700 164 L706 176 L712 164 L715 170 L720 170" fill="none" stroke="#534AB7" stroke-width="1.4" stroke-linejoin="round"/>
-<text x="700" y="154" font-size="12" font-weight="400" fill="#444441" text-anchor="middle" dominant-baseline="central">R8 100 Ω</text>
+<text x="700" y="154" font-size="12" font-weight="400" fill="#444441" text-anchor="middle" dominant-baseline="central">R8 1 kΩ</text>
 <path d="M720 170 L780 170" fill="none" stroke="#534AB7" stroke-width="1.6" stroke-linejoin="round"/>
-<text x="500" y="100" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">3V3 ve GND: ESP32 A'dan</text>
-<text x="700" y="290" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">çıkış 1.65 V etrafında, doğrudan ADC'ye</text>
+<text x="500" y="100" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">VCC 5 V: ESP32 A VIN · GND ortak</text>
+<text x="700" y="290" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">D1 1N5819 GPIO34 → 3V3 kıskaç</text>
 <path d="M220 260 L780 260" fill="none" stroke="#0F6E56" stroke-width="1.4" stroke-dasharray="5 4" stroke-linejoin="round"/>
 <text x="500" y="250" font-size="12" font-weight="400" fill="#0F6E56" text-anchor="middle" dominant-baseline="central">isteğe bağlı: sembol saati (QPSK / 16-QAM senkronu)</text>
 <path d="M220 330 L780 330" fill="none" stroke="#444441" stroke-width="2" stroke-linejoin="round"/>
@@ -42,7 +42,7 @@
 <rect x="260" y="380" width="480" height="60" rx="12" fill="none" stroke="#888780" stroke-width="1" stroke-dasharray="6 4"/>
 <text x="274" y="398" font-size="14" font-weight="500" fill="#5F5E5A" dominant-baseline="central"></text>
 <text x="500" y="398" font-size="12" font-weight="400" fill="#444441" text-anchor="middle" dominant-baseline="central">DAC orta noktası 128 kod ≈ 1.65 V; sinyal + gürültü tepesi ±1.2 V'u geçmesin</text>
-<text x="500" y="420" font-size="12" font-weight="400" fill="#444441" text-anchor="middle" dominant-baseline="central">U1 için 100 nF dekuplaj kondansatörü VDD–GND arasına, entegreye yakın</text>
+<text x="500" y="420" font-size="12" font-weight="400" fill="#444441" text-anchor="middle" dominant-baseline="central">U1 için 100 nF dekuplaj kondansatörü VCC (5 V)–GND arasına, entegreye yakın</text>
 <rect x="40" y="470" width="440" height="200" rx="12" fill="none" stroke="#888780" stroke-width="1" stroke-dasharray="6 4"/>
 <text x="54" y="488" font-size="14" font-weight="500" fill="#5F5E5A" dominant-baseline="central">Kullanıcı arayüzü (her iki kartta aynı)</text>
 <text x="80" y="510" font-size="12" font-weight="500" fill="#444441" text-anchor="middle" dominant-baseline="central">GPIO32</text>

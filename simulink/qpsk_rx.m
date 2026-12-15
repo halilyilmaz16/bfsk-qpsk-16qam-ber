@@ -2,7 +2,7 @@ function [sym_hat, nerr, nbits] = qpsk_rx(x)
 %QPSK_RX  ESP32 B, QPSK: one call = one ADC sample (x = ADC code - 2048).
 %   Paste into the RX MATLAB Function block (sample time -1).
 %   z = sum over a symbol of x*exp(-j*w*n) gives (A*SPS/2)*(I + jQ),
-%   rotated and scaled by the channel (MCP6002 phase shift, ADC timing).
+%   rotated and scaled by the channel (op-amp phase shift, ADC timing).
 %   The first NTR symbols are a training block: the RX knows them (it runs
 %   the same PRBS9 as the TX) and estimates the complex channel gain
 %   h = sum(z*conj(s)) / sum(|s|^2). After that every z is divided by h and
