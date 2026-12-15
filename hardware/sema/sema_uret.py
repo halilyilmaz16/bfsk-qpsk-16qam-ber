@@ -166,6 +166,10 @@ def wiring(C):
     s.text(130, 100, "DevKit (WROOM-32)", 12, "middle")
     for y, n in [(140, "GPIO25 · DAC1"), (200, "GPIO26 · DAC2"), (260, "GPIO18 · sembol saati"), (330, "GND")]:
         s.pin(220, y, n, "r")
+    s.pin(220, 296, "GPIO35 · pot", "r")
+    s.box(290, 279, 170, 34, "B10K pot → Eb/N0", None, "y")
+    s.wire([(220, 296), (290, 296)], C["y_st"], 1.4)
+    s.text(470, 296, "uçlar: 3V3, GND", 11, "start")
     # ESP32 B chip
     s.o.append(f'<rect x="780" y="60" width="180" height="300" rx="10" fill="{C["g_fill"]}" stroke="{C["g_st"]}" stroke-width="1"/>')
     s.text(870, 80, "ESP32 B", 15, "middle", C["text"], 600)
