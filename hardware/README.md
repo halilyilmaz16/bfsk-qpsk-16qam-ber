@@ -144,4 +144,5 @@ Final report: 22 Dec · Presentation: 5 Jan.
 |---|---|
 | `sema/` | Block diagram, breadboard wiring and op-amp schematic (`.svg` + `_dark.svg`), and `sema_uret.py`, which regenerates them |
 | `datasheets.md` | Op-amp comparison and datasheet links |
+| `ltspice/esp32_opamp_kanal.asc` | LTspice schematic of the channel circuit (summer, 1.65 V reference, R8 + D1 clamp). The op-amp is LTspice's built-in LT1013 as a stand-in for the LM358; `.step param Anoise` sweeps the noise level like the pot |
 | `../firmware/` | ESP32 Arduino sketches (`esp32_tx`, `esp32_rx`) and upload guide |
