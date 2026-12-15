@@ -1,5 +1,5 @@
 function mdl = build_esp32_model(mod, overwrite)
-%BUILD_ESP32_MODEL Build <mod>_esp32_sim.slx: ESP32 A -> MCP6002 -> ESP32 B.
+%BUILD_ESP32_MODEL Build <mod>_esp32_sim.slx: ESP32 A -> LM358 -> ESP32 B.
 %   BUILD_ESP32_MODEL('bfsk' | 'qpsk' | 'qam16') builds the same block chain
 %   as simulink/README.md (DAC1/DAC2 quantization, inverting summer with
 %   first-order low-pass, 12-bit ADC) and puts <mod>_tx.m / <mod>_rx.m into
@@ -19,7 +19,7 @@ function mdl = build_esp32_model(mod, overwrite)
 
     MOD = mod; %#ok<NASGU>  read by esp32_params
     esp32_params;
-    vars = {'TS','VREF','VMID','FC_LPF','ADC_MID','SIGMA_DAC','T_STOP','EbN0_dB','MOD'};
+    vars = {'TS','VREF','VMID','OPAMP_HI','FC_LPF','ADC_MID','SIGMA_DAC','T_STOP','EbN0_dB','MOD'};
     for k = 1:numel(vars), assignin('base', vars{k}, eval(vars{k})); end
 
     if bdIsLoaded(mdl), close_system(mdl, 0); end
@@ -50,11 +50,11 @@ function mdl = build_esp32_model(mod, overwrite)
     ln('Noise/1', 'Noise std/1'); ln('Noise std/1', 'DAC2 mid/1'); ln('DAC2 mid/1', 'DAC2 round/1');
     ln('DAC2 round/1', 'DAC2 8-bit/1'); ln('DAC2 8-bit/1', 'DAC2 volts/1');
 
-    % --- Channel: MCP6002 inverting summer + Rf||Cf low-pass ----------------
+    % --- Channel: LM358 (5 V) inverting summer + Rf||Cf low-pass ----------------
     blk('Sources/Constant', '3 VMID', 'Value', '3*VMID');
     blk('Math Operations/Sum', 'Summer', 'Inputs', '+--');
     blk('Continuous/Transfer Fcn', 'Rf Cf LPF', 'Numerator', '1', 'Denominator', '[1/(2*pi*FC_LPF) 1]');
-    blk('Discontinuities/Saturation', 'Op-amp rails', 'UpperLimit', 'VREF', 'LowerLimit', '0');
+    blk('Discontinuities/Saturation', 'Op-amp rails', 'UpperLimit', 'OPAMP_HI', 'LowerLimit', '0');
     ln('3 VMID/1', 'Summer/1'); ln('DAC1 volts/1', 'Summer/2'); ln('DAC2 volts/1', 'Summer/3');
     ln('Summer/1', 'Rf Cf LPF/1'); ln('Rf Cf LPF/1', 'Op-amp rails/1');
 

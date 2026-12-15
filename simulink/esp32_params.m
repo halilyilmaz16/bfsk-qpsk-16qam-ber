@@ -13,6 +13,7 @@ if ~exist('NBITS', 'var'),   NBITS = 10000; end
 
 FS = 8000; SPS = 32; TS = 1/FS;
 A_DAC = 48; VREF = 3.3; VMID = 1.65; ADC_MID = 2048;
+OPAMP_HI = 5 - 1.5;     % LM358 on 5 V: output tops out ~1.5 V below VCC
 FC_LPF = 1/(2*pi*10e3*3.3e-9);
 
 switch lower(MOD)

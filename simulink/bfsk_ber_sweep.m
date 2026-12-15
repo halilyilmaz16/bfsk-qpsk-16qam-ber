@@ -29,5 +29,5 @@ EbN0_fine = 0:0.1:12;
 figure; semilogy(EbN0_fine, ber_theory('bfsk', EbN0_fine), 'k-', 'LineWidth', 1.2); hold on;
 semilogy(EbN0_list, ber, 'o', 'MarkerFaceColor', 'auto');
 grid on; xlabel('E_b/N_0 [dB]'); ylabel('BER'); ylim([1e-5 1]);
-legend('Teori: 0.5 e^{-E_b/2N_0}', 'Simulink (DAC + MCP6002 + ADC)', 'Location', 'southwest');
+legend('Teori: 0.5 e^{-E_b/2N_0}', 'Simulink (DAC + LM358 + ADC)', 'Location', 'southwest');
 title('BFSK, ESP32 donanim modeli');

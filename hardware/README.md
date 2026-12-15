@@ -20,19 +20,20 @@ Why not WiFi / ESP-NOW: there the radio chip does the modulation, BFSK is not an
   <img alt="ESP32 breadboard wiring" src="sema/esp32_baglanti.svg">
 </picture>
 
-Only one direction (A → B) is drawn. B → A is the mirror copy with a second MCP6002: B's GPIO25/26 → summer → A's GPIO34.
+Only one direction (A → B) is drawn. B → A is the mirror copy with a second LM358: B's GPIO25/26 → summer → A's GPIO34.
 
 ## Channel circuit: op-amp summer
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="sema/esp32_opamp_dark.svg">
-  <img alt="MCP6002 inverting summer with 1.65 V reference" src="sema/esp32_opamp.svg">
+  <img alt="LM358 inverting summer with 1.65 V reference" src="sema/esp32_opamp.svg">
 </picture>
 
-One MCP6002 (dual op-amp, 3.3 V supply) per direction:
+One LM358 (dual op-amp) per direction, **powered from 5 V** (ESP32 A's VIN pin, i.e. USB 5 V). Robotistan has no rail-to-rail op-amp, so the LM358 replaced the MCP6002 of the first plan. At 5 V its inputs and output work from 0 V up to about 5 − 1.5 = 3.5 V, which covers our 0.45–2.85 V signal:
 
 - **U1A, inverting summer:** adds the signal DAC (GPIO25) and the noise DAC (GPIO26) with gain −1 each. Rf ∥ Cf makes it a first-order low-pass at the same time, so no separate RC filter is needed.
 - **U1B, voltage follower:** buffers the 1.65 V reference from the R6/R7 divider, so the summer's + input sees a stiff mid-supply voltage.
+- **R8 + D1, ADC protection:** at 5 V the LM358 output can go above 3.3 V (up to ≈3.5 V) if the noise is turned up too far. R8 (1 kΩ) limits the current and D1 (1N5819 Schottky, anode on GPIO34, cathode on 3V3) clamps the pin to about 3.6 V.
 - Because the DACs idle at code 128 ≈ 1.65 V and the + input is also 1.65 V, the output sits at 1.65 V too. No coupling capacitor or extra bias divider is needed at the ADC.
 
 `VOUT − 1.65 V = −(s(t) + n(t))`, `fc = 1/(2π·Rf·Cf) ≈ 4.8 kHz`
@@ -57,14 +58,15 @@ Op-amp choice and datasheet comparison: [`datasheets.md`](datasheets.md).
 
 | Part | Value | Why |
 |---|---|---|
-| U1 | MCP6002 (DIP-8) | Rail-to-rail in/out from 1.8 V, so it works on 3.3 V; breadboard-friendly package |
+| U1 | LM358 (DIP-8), VCC = 5 V | In stock at Robotistan; at 5 V its input range and output reach ≈3.5 V, enough for 1.65 V ± 1.2 V |
 | R2, R3 | 10 kΩ, 10 kΩ | Summer inputs: signal and noise with equal weight |
 | Rf, Cf | 10 kΩ, 3.3 nF | Gain −1, low-pass fc ≈ 4.8 kHz: passes the 1 and 2 kHz tones, smooths the 8 kHz DAC steps |
 | R6, R7, C3 | 10 kΩ, 10 kΩ, 1 µF | 1.65 V reference, filtered |
-| R8 | 100 Ω | Series resistor into the ADC pin (protection, isolates the ADC's sampling capacitor) |
-| C4 | 100 nF | Supply decoupling, close to pins 8 and 4 |
+| R8 | 1 kΩ | Series resistor into the ADC pin: limits clamp current, isolates the ADC's sampling capacitor |
+| D1 | 1N5819 (or BAT85) Schottky | GPIO34 → 3V3 clamp, because the op-amp now runs from 5 V |
+| C4 | 100 nF | Supply decoupling between pin 8 (VCC, 5 V) and pin 4 (GND), close to the chip |
 
-Keep the signal + noise peak below about ±1.2 V around 1.65 V, so neither the op-amp output nor the ADC goes near its rails.
+Keep the signal + noise peak below about ±1.2 V around 1.65 V, so neither the op-amp output nor the ADC goes near its rails. The R6/R7 reference divider stays on **3V3** (not 5 V), so VREF is still 1.65 V and matches the DAC midpoint.
 
 ## Signal parameters (first guess)
 
@@ -118,10 +120,11 @@ Final report: 22 Dec · Presentation: 5 Jan.
 | 2 | Breadboard (830 points) |
 | 10 | Tactile push button |
 | 10 | LED + 330 Ω |
-| 2 (+1 spare) | MCP6002-I/P (DIP-8), one per direction |
+| 2 (+1 spare) | LM358P (DIP-8), one per direction (LM324 as spare) |
+| 2 | 1N5819 Schottky diode |
 | 2 | DIP-8 socket (optional) |
 | 15 | 10 kΩ |
-| 2 | 100 Ω |
+| 2 | 1 kΩ |
 | 2 | 3.3 nF |
 | 2 + 2 | 1 µF, 100 nF |
 | 1 set | Male–male jumper wires |

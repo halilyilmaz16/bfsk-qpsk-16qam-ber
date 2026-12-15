@@ -125,7 +125,7 @@ def system(C):
     # Channel
     s.frame(370, 30, 240, 330, "Kanal  (breadboard)")
     s.arrow([(260, 335), (380, 335), (380, 190), (398, 190)])
-    s.box(400, 150, 190, 80, "MCP6002 toplayıcı", "sinyal + gürültü, kazanç −1", "g", "fc ≈ 4.8 kHz, çıkış 1.65 V ± …")
+    s.box(400, 150, 190, 80, "LM358 toplayıcı (5 V)", "sinyal + gürültü, kazanç −1", "g", "fc ≈ 4.8 kHz, çıkış 1.65 V ± …")
     s.box(400, 280, 190, 56, "Gürültü kaynağı", "DAC2 (GPIO26), Eb/N0 ayarı", "c")
     s.arrow([(495, 280), (495, 232)])
     # Node B
@@ -158,7 +158,7 @@ def system(C):
 # ---------------------------------------------------------------- 2. wiring
 def wiring(C):
     s = S(1000, 700, "ESP32 modem breadboard bağlantı şeması",
-          "Verici kartın GPIO25 DAC çıkışı 1 kΩ ve 47 nF RC filtreden, ardından 10 kΩ ile toplama düğümüne gider; GPIO26 gürültü DAC'ı ayrı bir 10 kΩ ile aynı düğüme bağlanır; düğüm 100 nF ile kuplajlanıp 2×100 kΩ bölücüyle 1.65 V'a oturtulur ve alıcı kartın GPIO34 ADC girişine gider. Butonlar ve LED'ler alt kısımda.", C)
+          "Verici kartın GPIO25 sinyal DAC'ı ve GPIO26 gürültü DAC'ı 5 V'tan beslenen LM358 eviren toplayıcıya gider; çıkış 1 kΩ ve 3V3'e Schottky kıskaç üzerinden alıcı kartın GPIO34 ADC girişine bağlanır. Butonlar ve LED'ler alt kısımda.", C)
     sig, nz, clk = C["wire_sig"], C["wire_noise"], C["wire_clk"]
     # ESP32 A chip
     s.o.append(f'<rect x="40" y="60" width="180" height="300" rx="10" fill="{C["g_fill"]}" stroke="{C["g_st"]}" stroke-width="1"/>')
@@ -174,16 +174,16 @@ def wiring(C):
         s.pin(780, y, n, "l")
     c = C["line"]
     # op-amp block
-    s.box(380, 115, 240, 110, "U1: MCP6002 toplayıcı", "eviren toplayıcı + alçak geçiren", "p", "ayrıntı: esp32_opamp.svg")
+    s.box(380, 115, 240, 110, "U1: LM358 toplayıcı", "eviren toplayıcı + alçak geçiren", "p", "ayrıntı: esp32_opamp.svg")
     s.wire([(220, 140), (380, 140)], sig)
     s.text(300, 130, "sinyal", 12, "middle", C["p_st"])
     s.wire([(220, 200), (380, 200)], nz)
     s.text(300, 190, "gürültü", 12, "middle", C["c_st"])
     s.wire([(620, 170), (680, 170)], sig)
-    s.resistor(680, 170, True, "R8 100 Ω", sig)
+    s.resistor(680, 170, True, "R8 1 kΩ", sig)
     s.wire([(720, 170), (780, 170)], sig)
-    s.text(500, 100, "3V3 ve GND: ESP32 A'dan", 12, "middle")
-    s.text(700, 290, "çıkış 1.65 V etrafında, doğrudan ADC'ye", 12, "middle")
+    s.text(500, 100, "VCC 5 V: ESP32 A VIN · GND ortak", 12, "middle")
+    s.text(700, 290, "D1 1N5819 GPIO34 → 3V3 kıskaç", 12, "middle")
     # clock
     s.wire([(220, 260), (780, 260)], clk, 1.4, True)
     s.text(500, 250, "isteğe bağlı: sembol saati (QPSK / 16-QAM senkronu)", 12, "middle", C["t_st"])
@@ -193,7 +193,7 @@ def wiring(C):
     # notes on levels
     s.frame(260, 380, 480, 60, "")
     s.text(500, 398, "DAC orta noktası 128 kod ≈ 1.65 V; sinyal + gürültü tepesi ±1.2 V'u geçmesin", 12, "middle", C["text"])
-    s.text(500, 420, "U1 için 100 nF dekuplaj kondansatörü VDD–GND arasına, entegreye yakın", 12, "middle", C["text"])
+    s.text(500, 420, "U1 için 100 nF dekuplaj kondansatörü VCC (5 V)–GND arasına, entegreye yakın", 12, "middle", C["text"])
     # buttons
     s.frame(40, 470, 440, 200, "Kullanıcı arayüzü (her iki kartta aynı)")
     xs = [80, 160, 240, 320, 400]
@@ -239,8 +239,8 @@ def opamp_tri(s, x, y, label):
 
 
 def opamp(C):
-    s = S(1000, 720, "MCP6002 ile eviren toplayıcı ve 1.65 V referans",
-          "U1A eviren toplayıcıdır: GPIO25 sinyal DAC'ı ve GPIO26 gürültü DAC'ı 10 kΩ dirençlerle eviren girişe bağlanır, geri besleme 10 kΩ paralel 3.3 nF'tır; artı giriş U1B tamponundan gelen 1.65 V referanstır. Çıkış 100 Ω üzerinden alıcı ESP32'nin GPIO34 girişine gider.", C)
+    s = S(1000, 720, "LM358 ile eviren toplayıcı ve 1.65 V referans",
+          "U1A eviren toplayıcıdır: GPIO25 sinyal DAC'ı ve GPIO26 gürültü DAC'ı 10 kΩ dirençlerle eviren girişe bağlanır, geri besleme 10 kΩ paralel 3.3 nF'tır; artı giriş U1B tamponundan gelen 1.65 V referanstır. LM358 5 V'tan beslenir. Çıkış 1 kΩ üzerinden alıcı ESP32'nin GPIO34 girişine gider; D1 Schottky diyot bu girişi 3V3'e kıskaçlar.", C)
     sig, nz, c = C["wire_sig"], C["wire_noise"], C["line"]
     # inputs
     s.text(40, 170, "ESP32 A · GPIO25 (DAC1)", 13, "start", C["text"], 500)
@@ -273,8 +273,15 @@ def opamp(C):
     s.wire([(520, 225), (580, 225)], sig)
     s.dot(580, 225, sig)
     s.wire([(580, 225), (660, 225)], sig)
-    s.resistor(660, 225, True, "R8 100 Ω", sig)
+    s.resistor(660, 225, True, "R8 1 kΩ", sig)
     s.wire([(700, 225), (780, 225)], sig)
+    s.dot(740, 225, sig)
+    s.wire([(740, 225), (740, 196)], c, 1.4)
+    s.o.append(f'<path d="M732 196 L748 196 L740 182 Z" fill="{C["y_fill"]}" stroke="{C["y_st"]}" stroke-width="1"/>')
+    s.wire([(730, 182), (750, 182)], c, 1.8)
+    s.wire([(740, 182), (740, 160)], c, 1.4)
+    s.text(740, 150, "3V3", 12, "middle", C["text"], 500)
+    s.text(752, 196, "D1 1N5819", 11, "start", C["text"])
     s.text(790, 218, "→ ESP32 B · GPIO34", 13, "start", C["text"], 500)
     s.text(790, 238, "(ADC1_CH6)", 12, "start")
     s.text(640, 255, "VOUT", 12, "middle", C["p_st"], 500)
@@ -300,21 +307,21 @@ def opamp(C):
     s.wire([(470, 455), (520, 455), (520, 330), (400, 330)], c, 1.4)
     s.text(530, 455, "VREF = 1.65 V", 12, "start", C["text"], 500)
     # supply / decoupling
-    s.frame(640, 300, 330, 210, "Besleme ve pinler (MCP6002, DIP-8)")
-    pins = [("1 OUTA", "8 VDD (3V3)"), ("2 INA−", "7 OUTB"), ("3 INA+", "6 INB−"), ("4 VSS (GND)", "5 INB+")]
+    s.frame(640, 300, 330, 210, "Besleme ve pinler (LM358, DIP-8)")
+    pins = [("1 OUTA", "8 VCC (5 V)"), ("2 INA−", "7 OUTB"), ("3 INA+", "6 INB−"), ("4 GND", "5 INB+")]
     s.o.append(f'<rect x="740" y="335" width="130" height="110" rx="6" fill="{C["g_fill"]}" stroke="{C["g_st"]}" stroke-width="1"/>')
-    s.text(805, 350, "MCP6002", 12, "middle", C["text"], 600)
+    s.text(805, 350, "LM358", 12, "middle", C["text"], 600)
     for i, (l, r) in enumerate(pins):
         y = 370 + i * 20
         s.text(735, y, l, 11, "end", C["text"]); s.text(875, y, r, 11, "start", C["text"])
-    s.text(805, 470, "VDD–VSS arasına 100 nF, pinlere yakın", 12, "middle")
-    s.text(805, 490, "3V3 ve GND: ESP32 A'dan", 12, "middle")
+    s.text(805, 470, "VCC–GND arasına 100 nF, pinlere yakın", 12, "middle")
+    s.text(805, 490, "VCC: ESP32 A VIN (USB 5 V) · VREF bölücüsü 3V3'ten", 11, "middle")
     # equations
     s.frame(30, 540, 940, 160, "Denklemler")
     s.text(50, 585, "VOUT = VREF − (Rf/R2)·(V_DAC1 − VREF) − (Rf/R3)·(V_DAC2 − VREF)     →  Rf = R2 = R3 olduğundan: VOUT − 1.65 = −(s(t) + n(t))", 13, "start", C["text"])
     s.text(50, 613, "fc = 1 / (2π·Rf·Cf) = 1 / (2π · 10 kΩ · 3.3 nF) ≈ 4.8 kHz   →   1 kHz ve 2 kHz tonları geçer, 8 kHz DAC basamakları yumuşar", 13, "start", C["text"])
     s.text(50, 641, "Eviren yapı sinyali 180° çevirir: BFSK'da önemsiz, QPSK / 16-QAM'de preamble ile ölçülen faza zaten dahil olur", 13, "start", C["text"])
-    s.text(50, 669, "DAC'lar 128 kodda (≈1.65 V) dururken VOUT = 1.65 V: kuplaj kondansatörü ve ofset bölücüsü gerekmez", 13, "start", C["text"])
+    s.text(50, 669, "LM358 5 V'ta: giriş ve çıkış 0 … ≈3.5 V, sinyal 0.45–2.85 V arasında kalır; VOUT 3.3 V'u geçerse R8 + D1 GPIO34'ü korur", 13, "start", C["text"])
     return s
 
 

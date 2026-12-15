@@ -25,7 +25,7 @@
 <text x="384" y="48" font-size="14" font-weight="500" fill="#5F5E5A" dominant-baseline="central">Kanal  (breadboard)</text>
 <path d="M260 335 L380 335 L380 190 L398 190" fill="none" stroke="#444441" stroke-width="1.2" marker-end="url(#arrow)"/>
 <rect x="400" y="150" width="190" height="80" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
-<text x="495.0" y="170.0" font-size="14" font-weight="500" fill="#444441" text-anchor="middle" dominant-baseline="central">MCP6002 toplayıcı</text>
+<text x="495.0" y="170.0" font-size="14" font-weight="500" fill="#444441" text-anchor="middle" dominant-baseline="central">LM358 toplayıcı (5 V)</text>
 <text x="495.0" y="190.0" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">sinyal + gürültü, kazanç −1</text>
 <text x="495.0" y="210.0" font-size="12" font-weight="400" fill="#5F5E5A" text-anchor="middle" dominant-baseline="central">fc ≈ 4.8 kHz, çıkış 1.65 V ± …</text>
 <rect x="400" y="280" width="190" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>

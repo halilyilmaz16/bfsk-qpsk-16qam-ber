@@ -1,6 +1,6 @@
 # simulink — ESP32 BFSK modeminin Simulink modeli
 
-Amaç: `hardware/` altındaki ESP32 devresini (DAC → MCP6002 toplayıcı → ADC) donanıma geçmeden Simulink'te kurmak, BER eğrisini görmek ve sonra aynı modeli **Simulink Support Package for Arduino Hardware** ile ESP32'ye yüklemek.
+Amaç: `hardware/` altındaki ESP32 devresini (DAC → LM358 toplayıcı → ADC) donanıma geçmeden Simulink'te kurmak, BER eğrisini görmek ve sonra aynı modeli **Simulink Support Package for Arduino Hardware** ile ESP32'ye yüklemek.
 
 Model elle kurulur (aşağıdaki adımlar). Bu klasördeki dosyalar modele yardımcıdır:
 
@@ -52,7 +52,7 @@ Gürültü DAC'ı (DAC2, GPIO26):
 
 1–10'u seçip Ctrl+G ile alt sisteme çevir, adını **ESP32 A** koy.
 
-## 2. Kanal (MCP6002 toplayıcı)
+## 2. Kanal (LM358 toplayıcı, 5 V)
 
 Devre: `Vout = 1.65 − (V_sig − 1.65) − (V_noise − 1.65)` ve Rf‖Cf birinci dereceden alçak geçiren (fc ≈ 4.8 kHz).
 
@@ -61,7 +61,7 @@ Devre: `Vout = 1.65 − (V_sig − 1.65) − (V_noise − 1.65)` ve Rf‖Cf biri
 | 11 | Constant | `3*VMID` |
 | 12 | Sum | List of signs: `+--` (girişler: Constant, V_sig, V_noise) |
 | 13 | Transfer Fcn (Continuous) | Numerator `1`, Denominator `[1/(2*pi*FC_LPF) 1]` |
-| 14 | Saturation | `0` / `VREF` (op-amp rail-to-rail, 3.3 V besleme) |
+| 14 | Saturation | `0` / `OPAMP_HI` (LM358 5 V'tan beslenir, çıkış ≈3.5 V'ta tıkanır; ADC zaten 3.3 V'ta doyar) |
 
 11–14 → Ctrl+G → **Kanal**.
 
@@ -126,7 +126,7 @@ Kanal ve DAC/ADC katları üç şemada da aynı. Değişen sadece TX/RX MATLAB F
 | `build_esp32_model.m` | `build_esp32_model('qpsk')` gibi çağrılınca yukarıdaki tabloların aynısını kurar ve `<mod>_esp32_sim.slx` olarak kaydeder |
 | `ber_sweep_all.m` | Üç modeli 0–12 dB arasında çalıştırır, teoriyle aynı grafikte çizer |
 
-**Faz ve genlik:** MCP6002 evirici olduğu için sinyal 180° döner, filtre ve ADC zamanlaması birkaç derece daha ekler. QPSK ve 16-QAM alıcıları bu yüzden ilk 32 sembolü eğitim bloğu olarak kullanır: alıcı PRBS'i bildiği için kanal kazancını `h = Σ z·s* / Σ |s|²` ile kestirir, sonraki sembolleri `z/h` ile düzeltip karar verir. Hatalar eğitimden sonra sayılır. Donanımda da aynı yöntem kullanılacak (README'deki "preamble").
+**Faz ve genlik:** LM358 eviren toplayıcı olduğu için sinyal 180° döner, filtre ve ADC zamanlaması birkaç derece daha ekler. QPSK ve 16-QAM alıcıları bu yüzden ilk 32 sembolü eğitim bloğu olarak kullanır: alıcı PRBS'i bildiği için kanal kazancını `h = Σ z·s* / Σ |s|²` ile kestirir, sonraki sembolleri `z/h` ile düzeltip karar verir. Hatalar eğitimden sonra sayılır. Donanımda da aynı yöntem kullanılacak (README'deki "preamble").
 
 Python'da aynı zincirle bulduğum değerler (20 000 bit):
 
