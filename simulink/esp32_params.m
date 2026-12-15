@@ -26,3 +26,4 @@ NTR = 32 * (~strcmpi(MOD, 'bfsk'));      % training symbols in qpsk_rx / qam16_r
 
 SIGMA_DAC = A_DAC * sqrt(SPS * PAVG / (4 * K * 10^(EbN0_dB/10)));
 T_STOP = (ceil(NBITS / K) + NTR + 1) * SPS / FS;
+BER_WIN = 4 * FS;        % live BER display window: last 4 s of simulated time

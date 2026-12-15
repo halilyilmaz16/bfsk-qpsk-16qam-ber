@@ -144,3 +144,26 @@ cd simulink
 build_esp32_model('bfsk'); build_esp32_model('qpsk'); build_esp32_model('qam16');
 ber_sweep_all
 ```
+
+## 8. Eb/N0 potu: simülasyon çalışırken çevir, BER'i canlı gör
+
+`build_esp32_model` ile kurulan modellerde breadboard'daki B10K pota karşılık gelen bir **Knob** (Dashboard) var:
+
+| Blok | Ne yapar |
+|---|---|
+| `EbN0 knob [dB]` | 0–12 dB arası çevrilen düğme. `EbN0 pot` Constant bloğuna bağlı |
+| `Pot to sigma` | `pot_sigma.m`: Eb/N0 → gürültü std'si (kod), firmware'deki formülün aynısı |
+| `Noise std` (Product) | Gauss gürültüyü bu std ile çarpar, DAC2'ye gider |
+| `EbN0 [dB]` (Display) | Düğmenin o anki değeri |
+| `BER (last 4 s)` (Display) | Son 4 saniyelik (simülasyon zamanı) pencerede BER, `win_ber.m`. Düğmeyi çevirince birkaç saniyede yeni değere oturur |
+| `Errors`, `Bits` (Display) | Baştan beri toplam |
+
+Kullanım:
+
+```matlab
+build_esp32_model('bfsk', true)      % qpsk / qam16 için de aynı
+open_system('bfsk_esp32_sim')
+```
+
+Araç çubuğunda **Stop Time** kutusuna `inf` yaz, Run'a bas, düğmeyi çevir. Durdurmak için Stop.
+`ber_sweep_all` düğmeyi değil `EbN0_dB` değişkenini kullanır, otomatik tarama aynen çalışır.

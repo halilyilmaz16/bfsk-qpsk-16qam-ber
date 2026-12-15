@@ -19,7 +19,8 @@ function mdl = build_esp32_model(mod, overwrite)
 
     MOD = mod; %#ok<NASGU>  read by esp32_params
     esp32_params;
-    vars = {'TS','VREF','VMID','OPAMP_HI','FC_LPF','ADC_MID','SIGMA_DAC','T_STOP','EbN0_dB','MOD'};
+    vars = {'TS','VREF','VMID','OPAMP_HI','FC_LPF','ADC_MID','SIGMA_DAC','T_STOP','EbN0_dB','MOD', ...
+            'K','PAVG','BER_WIN'};
     for k = 1:numel(vars), assignin('base', vars{k}, eval(vars{k})); end
 
     if bdIsLoaded(mdl), close_system(mdl, 0); end
@@ -42,7 +43,24 @@ function mdl = build_esp32_model(mod, overwrite)
 
     % --- ESP32 A: noise DAC2 ------------------------------------------------
     blk('Sources/Random Number', 'Noise', 'Mean', '0', 'Variance', '1', 'Seed', '23341', 'SampleTime', 'TS');
-    blk('Math Operations/Gain', 'Noise std', 'Gain', 'SIGMA_DAC');
+    % Eb/N0 "pot": a Constant the Knob is bound to, so it can be turned while
+    % the simulation runs. pot_sigma turns it into the noise std (codes).
+    blk('Sources/Constant', 'EbN0 pot', 'Value', 'EbN0_dB', 'SampleTime', 'TS');
+    blk('Sources/Constant', 'K', 'Value', 'K', 'SampleTime', 'TS');
+    blk('Sources/Constant', 'PAVG', 'Value', 'PAVG', 'SampleTime', 'TS');
+    blk('User-Defined Functions/MATLAB Function', 'Pot to sigma');
+    set_chart(mdl, 'Pot to sigma', fullfile(here, 'pot_sigma.m'), '-1');
+    ln('EbN0 pot/1', 'Pot to sigma/1'); ln('K/1', 'Pot to sigma/2'); ln('PAVG/1', 'Pot to sigma/3');
+    blk('Math Operations/Product', 'Noise std');
+    ln('Pot to sigma/1', 'Noise std/2');
+    add_block('simulink_hmi_blocks/Knob', [mdl '/EbN0 knob [dB]']);
+    set_param([mdl '/EbN0 knob [dB]'], 'Limits', [0 2 12]);
+    bind = Simulink.HMI.ParamSourceInfo;
+    bind.BlockPath = Simulink.BlockPath([mdl '/EbN0 pot']);
+    bind.ParamName = 'Value';
+    set_param([mdl '/EbN0 knob [dB]'], 'Binding', bind);
+    blk('Sinks/Display', 'EbN0 [dB]');
+    ln('EbN0 pot/1', 'EbN0 [dB]/1');
     blk('Math Operations/Bias', 'DAC2 mid', 'Bias', '128');
     blk('Math Operations/Rounding Function', 'DAC2 round', 'Operator', 'round');
     blk('Discontinuities/Saturation', 'DAC2 8-bit', 'UpperLimit', '255', 'LowerLimit', '0');
@@ -77,6 +95,17 @@ function mdl = build_esp32_model(mod, overwrite)
     blk('Sinks/Display', 'Bits');
     ln('RX/2', 'nerr_out/1'); ln('RX/3', 'nbits_out/1');
     ln('RX/2', 'Errors/1');   ln('RX/3', 'Bits/1');
+
+    % Live BER over the last BER_WIN samples, so the display follows the knob
+    blk('Discrete/Delay', 'nerr old', 'DelayLength', 'BER_WIN');
+    blk('Discrete/Delay', 'nbits old', 'DelayLength', 'BER_WIN');
+    blk('User-Defined Functions/MATLAB Function', 'Window BER');
+    set_chart(mdl, 'Window BER', fullfile(here, 'win_ber.m'), '-1');
+    blk('Sinks/Display', 'BER (last 4 s)', 'Format', 'short_e');
+    ln('RX/2', 'nerr old/1'); ln('RX/3', 'nbits old/1');
+    ln('RX/2', 'Window BER/1'); ln('RX/3', 'Window BER/2');
+    ln('nerr old/1', 'Window BER/3'); ln('nbits old/1', 'Window BER/4');
+    ln('Window BER/1', 'BER (last 4 s)/1');
 
     blk('Sinks/Scope', 'Waveforms', 'NumInputPorts', '3');
     ln('DAC1 volts/1', 'Waveforms/1'); ln('Op-amp rails/1', 'Waveforms/2'); ln('DC offset/1', 'Waveforms/3');
