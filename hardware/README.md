@@ -144,4 +144,4 @@ Final report: 22 Dec · Presentation: 5 Jan.
 |---|---|
 | `sema/` | Block diagram, breadboard wiring and op-amp schematic (`.svg` + `_dark.svg`), and `sema_uret.py`, which regenerates them |
 | `datasheets.md` | Op-amp comparison and datasheet links |
-| `firmware/` | ESP32 code (to be added) |
+| `../firmware/` | ESP32 Arduino sketches (`esp32_tx`, `esp32_rx`) and upload guide |
