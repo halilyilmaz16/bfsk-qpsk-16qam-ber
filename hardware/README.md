@@ -15,6 +15,8 @@ Why not WiFi / ESP-NOW: there the radio chip does the modulation, BFSK is not an
 
 ## Breadboard wiring
 
+Open the [A → B Fritzing sketch](fritzing/esp32_modem.fzz) or see the [breadboard preview and assembly notes](fritzing/README.md).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="sema/esp32_baglanti_dark.svg">
   <img alt="ESP32 breadboard wiring" src="sema/esp32_baglanti.svg">
