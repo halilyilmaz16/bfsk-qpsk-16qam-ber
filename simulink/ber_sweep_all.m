@@ -19,6 +19,7 @@ for m = 1:numel(mods)
         esp32_params;
         in = Simulink.SimulationInput(mdl);
         in = in.setVariable('SIGMA_DAC', SIGMA_DAC);
+        in = in.setVariable('EbN0_dB', EbN0_dB);      % drives the Eb/N0 pot block
         in = in.setModelParameter('StopTime', num2str(T_STOP));
         out = sim(in);
         ber(m, k) = out.nerr_out(end) / out.nbits_out(end);
