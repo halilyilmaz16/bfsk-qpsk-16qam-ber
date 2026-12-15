@@ -45,7 +45,8 @@ Op-amp choice and datasheet comparison: [`datasheets.md`](datasheets.md).
 | Pin | Use | Note |
 |---|---|---|
 | GPIO25 (DAC1) | Modulated signal out | 8-bit DAC, 0–3.3 V |
-| GPIO26 (DAC2) | Noise out (for Eb/N0 sweep) | Pseudo-random samples, amplitude set in code |
+| GPIO26 (DAC2) | Noise out (for Eb/N0 sweep) | Pseudo-random samples; amplitude follows the pot on GPIO35 |
+| GPIO35 (ADC1_CH7) | B10K pot wiper, **ESP32 A only** | Pot ends to 3V3 and GND. Firmware maps 0–4095 to Eb/N0 (e.g. 0–12 dB) and sets the noise std σ = 48·√(SPS·P/(4·K·Eb/N0)), same as `SIGMA_DAC` in `simulink/esp32_params.m` |
 | GPIO34 (ADC1_CH6) | Received signal in | Input-only pin; ADC1 because ADC2 does not work while WiFi is on |
 | GPIO18 → GPIO19 | Optional symbol clock | Makes QPSK / 16-QAM timing sync easy |
 | GPIO32, 33, 27, 14 | Buttons: bit 0–3 | `INPUT_PULLUP`, button to GND |
@@ -95,7 +96,7 @@ Phase reference: the TX sends a known preamble (e.g. 16 symbols of `00`) at the 
 
 1. **Live demo:** set 4 bits with the buttons, press send → the bits show on the other board's LEDs.
 2. **BER test:** TX sends a long PRBS (e.g. 10⁵ bits); RX knows the same sequence and counts errors.
-3. **Eb/N0 sweep:** a clean wire gives almost no errors, so the noise DAC is turned up step by step. Eb/N0 is estimated from the measured signal and noise power at the ADC.
+3. **Eb/N0 sweep:** a clean wire gives almost no errors, so the noise DAC is turned up step by step with the pot on GPIO35 (the pot only sets the level in software; the noise itself comes from DAC2). Eb/N0 is estimated from the measured signal and noise power at the ADC.
 4. Raw ADC samples and error counts are sent over USB serial to MATLAB and plotted next to the simulation and theory from `src/`.
 
 ## Work plan
@@ -120,6 +121,7 @@ Final report: 22 Dec · Presentation: 5 Jan.
 | 2 | Breadboard (830 points) |
 | 10 | Tactile push button |
 | 10 | LED + 330 Ω |
+| 1 | B10K potentiometer (Eb/N0 knob on ESP32 A) |
 | 2 (+1 spare) | LM358P (DIP-8), one per direction (LM324 as spare) |
 | 2 | 1N5819 Schottky diode |
 | 2 | DIP-8 socket (optional) |
