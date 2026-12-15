@@ -1,0 +1,17 @@
+* lm358s.lib - simple LM358-like op-amp for the ESP32 channel circuit
+* (not the TI macromodel: enough for gain, bandwidth and output limits)
+* Pins: In+ In- V+ V- OUT  (same order as the LTspice opamp2 symbol)
+*   open-loop gain 100 dB, GBW ~1 MHz,
+*   output from V- + 20 mV up to V+ - 1.5 V (LM358 on 5 V: 0 .. 3.5 V), 50 ohm out
+.subckt LM358S inp inn vcc vee out
+G1 0 n1 inp inn 1m
+R1 n1 0 100Meg
+C1 n1 0 159p
+E1 n2 0 n1 0 1
+* output stage, clamped to the LM358 swing
+Bo n3 0 V=min(max(V(n2), V(vee)+0.02), V(vcc)-1.5)
+Ro n3 out 50
+.ends LM358S
+
+* 1N5819 Schottky (clamp GPIO34 -> 3V3)
+.model D1N5819S D(Is=31.7u Rs=0.051 N=1.373 Cjo=110p M=0.35 Eg=0.69 Xti=2)
