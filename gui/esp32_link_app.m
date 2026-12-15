@@ -8,6 +8,12 @@ function fig = esp32_link_app(options)
 %       .DemoFrames  N > 0: process N demo frames at once and return
 %                    (for testing without a display; default 0)
 %       .DemoSweep   true with DemoFrames: step Eb/N0 0:2:12 dB (default false)
+%       .RunMC       N > 0: run a software Monte Carlo with N trials per point
+%                    for every scheme at start (for testing; default 0)
+%   Monte Carlo: every frame (or every software trial) is one trial. For each
+%   Eb/N0 step the app shows the spread of the per-trial BER (scatter, mean
+%   +- std) and a table with the mean, std, 95% confidence interval (Wilson,
+%   on the pooled errors/bits) and std/mean. getappdata(fig,'ESP32MonteCarlo').
 %   Results: getappdata(fig, 'ESP32Results') -> table with one row per
 %   (scheme, Eb/N0 setting): errors, bits, BER, measured Eb/N0.
 %
@@ -40,6 +46,7 @@ function fig = esp32_link_app(options)
     st.skip = 2;                                      % frames still to ignore
     st.points = zeros(0, 6);                          % mode, eb, nerr, nbits, sumMeas, frames
     st.hist = zeros(0, 3);                            % frame, BER, Eb/N0 set
+    st.trials = zeros(0, 5);                          % source (0 ESP32, 1 MC sim), mode, eb, nerr, nbits
     st.frame = 0;
     st.sweep = struct('on', false, 'list', [], 'idx', 0, 'bits', 0);
     st.demoEb = 10; st.demoPot = 6;
@@ -47,15 +54,15 @@ function fig = esp32_link_app(options)
 
     % ============================ WINDOW ============================
     fig = uifigure('Name', 'ESP32 BER link: BFSK, QPSK, 16-QAM', ...
-        'Position', [60 60 1380 820], 'Visible', opt.Visible, 'Color', C.bg);
+        'Position', [40 30 1440 940], 'Visible', opt.Visible, 'Color', C.bg);
     fig.CloseRequestFcn = @(~, ~) on_close();
     g = uigridlayout(fig, [1 2]);
     g.ColumnWidth = {320, '1x'};
     g.BackgroundColor = C.bg;
 
     % ----------------------------- left -----------------------------
-    L = uigridlayout(g, [6 1]);
-    L.RowHeight = {180, 70, 120, 150, 70, '1x'};
+    L = uigridlayout(g, [7 1]);
+    L.RowHeight = {180, 64, 120, 150, 120, 64, '1x'};
     L.BackgroundColor = C.bg; L.Padding = [8 8 8 8];
 
     p1 = uipanel(L, 'Title', 'Bağlantı (921600 baud)', 'BackgroundColor', C.panel);
@@ -98,6 +105,17 @@ function fig = esp32_link_app(options)
     lblSweep = uilabel(g4, 'Text', ' ');
     lblSweep.Layout.Column = [1 2];
 
+    p7 = uipanel(L, 'Title', 'Monte Carlo', 'BackgroundColor', C.panel);
+    g7 = uigridlayout(p7, [3 2]); g7.RowHeight = {24, 26, 24}; g7.ColumnWidth = {130, '1x'};
+    uilabel(g7, 'Text', 'Gösterilen veri');
+    ddMC = uidropdown(g7, 'Items', {'ESP32 ölçümü', 'Yazılım MC'}, 'ItemsData', [0 1], ...
+        'ValueChangedFcn', @(~, ~) draw_mc());
+    uilabel(g7, 'Text', 'Deneme / nokta (yazılım)');
+    efTrials = uieditfield(g7, 'numeric', 'Value', 100, 'Limits', [2 10000], 'RoundFractionalValues', 'on');
+    btnMC = uibutton(g7, 'Text', 'Yazılım MC çalıştır (seçili mod, Eb/N0 listesi)', ...
+        'ButtonPushedFcn', @(~, ~) run_mc(ddMode.Value));
+    btnMC.Layout.Column = [1 2];
+
     p5 = uipanel(L, 'Title', 'Kayıt', 'BackgroundColor', C.panel);
     g5 = uigridlayout(p5, [1 2]);
     uibutton(g5, 'Text', 'Sıfırla', 'ButtonPushedFcn', @(~, ~) reset_points());
@@ -112,17 +130,22 @@ function fig = esp32_link_app(options)
     uilabel(g6, 'Text', 'Çerçeve');         lblNo = uilabel(g6, 'Text', '0');
 
     % ----------------------------- right ----------------------------
-    R = uigridlayout(g, [2 2]);
-    R.RowHeight = {'1.4x', '1x'}; R.BackgroundColor = C.bg;
+    R = uigridlayout(g, [3 2]);
+    R.RowHeight = {'1.25x', '1x', '1x'}; R.BackgroundColor = C.bg;
     axB = uiaxes(R); axB.Layout.Column = [1 2];
     axC = uiaxes(R);
     axT = uiaxes(R);
+    axS = uiaxes(R);
+    tbl = uitable(R, 'ColumnName', {'Eb/N0 [dB]', 'Deneme', 'Ortalama BER', 'Std', ...
+        '%95 GA alt', '%95 GA üst', 'Std/ort. [%]'}, 'RowName', {}, 'FontSize', 11);
+    title(axS, 'Monte Carlo: deneme başına BER dağılımı');
     title(axC, 'Alınan noktalar (son çerçeve)');
     title(axT, 'Çerçeve başına BER');
     xlabel(axT, 'çerçeve'); ylabel(axT, 'BER'); axT.YScale = 'log'; grid(axT, 'on');
 
     refresh_ports();
     draw_ber();
+    draw_mc();
 
     if opt.DemoFrames > 0
         cbDemo.Value = true;
@@ -142,6 +165,12 @@ function fig = esp32_link_app(options)
         end
         draw_ber();
         publish();
+        return
+    end
+    if opt.RunMC > 0
+        efTrials.Value = opt.RunMC;
+        for m = 0:2, run_mc(m); end
+        ddMC.Value = 1; draw_mc();
         return
     end
     if opt.Demo, toggle_connect(); end
@@ -275,11 +304,13 @@ function fig = esp32_link_app(options)
             i = size(st.points, 1);
         end
         st.points(i, 3:6) = st.points(i, 3:6) + [ne, nb, meas, 1];
+        st.trials(end + 1, :) = [0, m, st.ebSet, ne, nb];
         P = st.points(i, :);
         lblPoint.Text = sprintf('%s %s: %d / %d', MODES{m + 1}, eb_text(P(2)), P(3), P(4));
         if st.sweep.on, st.sweep.bits = st.sweep.bits + nb; end
         draw_hist();
         draw_ber();
+        draw_mc();
         publish();
     end
 
@@ -375,15 +406,23 @@ function fig = esp32_link_app(options)
                 ber = P(:, 3) ./ P(:, 4);
                 z = ber == 0;
                 ber(z) = 0.5 ./ P(z, 4);             % no errors: draw at 0.5/bits as an upper hint
-                h(end + 1) = plot(axB, min(P(:, 2), 12.5), ber, 'o', 'Color', c, ...
-                    'MarkerFaceColor', c, 'MarkerSize', 8); %#ok<AGROW>
-                names{end + 1} = [MODES{m + 1} ' ESP32 ölçüm']; %#ok<AGROW>
+                [lo, hi] = wilson(P(:, 3), P(:, 4));
+                lo = max(lo, 1e-6);
+                h(end + 1) = errorbar(axB, min(P(:, 2), 12.5), ber, max(ber - lo, 0), max(hi - ber, 0), ...
+                    'o', 'Color', c, 'MarkerFaceColor', c, 'MarkerSize', 7, 'CapSize', 6); %#ok<AGROW>
+                names{end + 1} = [MODES{m + 1} ' ESP32 ölçüm (%95 GA)']; %#ok<AGROW>
+            end
+            S = mc_stats(1, m);
+            if ~isempty(S)
+                h(end + 1) = errorbar(axB, S(:, 1), max(S(:, 3), 1e-6), max(S(:, 3) - max(S(:, 5), 1e-6), 0), ...
+                    max(S(:, 6) - S(:, 3), 0), '^', 'Color', c, 'MarkerSize', 6, 'CapSize', 5); %#ok<AGROW>
+                names{end + 1} = [MODES{m + 1} ' yazılım MC']; %#ok<AGROW>
             end
         end
         hold(axB, 'off');
         axB.YScale = 'log'; axB.YLim = [1e-5 1]; axB.XLim = [0 12.5];
         grid(axB, 'on'); xlabel(axB, 'E_b/N_0 [dB] (ayarlı)'); ylabel(axB, 'BER');
-        title(axB, 'BER: teori (çizgi), Simulink (kare), ESP32 donanım (dolu daire)');
+        title(axB, 'BER: teori (çizgi), Simulink (kare), yazılım MC (üçgen), ESP32 (dolu daire), çubuklar %95 GA');
         legend(axB, h, names, 'Location', 'southwest', 'NumColumns', 3, 'FontSize', 8);
     end
 
@@ -423,7 +462,8 @@ function fig = esp32_link_app(options)
 
     function reset_points()
         st.points = zeros(0, 6); st.hist = zeros(0, 3); st.frame = 0;
-        draw_ber(); cla(axT); publish();
+        st.trials = zeros(0, 5);
+        draw_ber(); draw_mc(); cla(axT); publish();
     end
 
     function save_results()
@@ -433,8 +473,16 @@ function fig = esp32_link_app(options)
         if ~exist(out, 'dir'), mkdir(out); end
         stamp = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
         writetable(T, fullfile(out, ['esp32_ber_' stamp '.csv']));
+        for src = 0:1
+            M = mc_stats_all(src);
+            if ~isempty(M)
+                tag = {'esp32', 'sim'};
+                writetable(M, fullfile(out, ['montecarlo_' tag{src + 1} '_' stamp '.csv']));
+            end
+        end
         try
             exportgraphics(axB, fullfile(out, ['esp32_ber_' stamp '.png']), 'Resolution', 150);
+            exportgraphics(axS, fullfile(out, ['montecarlo_' stamp '.png']), 'Resolution', 150);
         catch
         end
         uialert(fig, sprintf('Kaydedildi: results/esp32/esp32_ber_%s.csv', stamp), 'Kayıt', 'Icon', 'success');
@@ -450,12 +498,95 @@ function fig = esp32_link_app(options)
 
     function publish()
         setappdata(fig, 'ESP32Results', results_table());
+        setappdata(fig, 'ESP32MonteCarlo', struct('esp32', mc_stats_all(0), 'sim', mc_stats_all(1)));
+    end
+
+    % ========================= MONTE CARLO ==========================
+    function run_mc(m)
+        try
+            lst = eval(efList.Value);
+        catch
+            lst = 0:2:12;
+        end
+        n = efTrials.Value;
+        st.trials(st.trials(:, 1) == 1 & st.trials(:, 2) == m, :) = [];   % fresh run
+        for eb = lst(:).'
+            for t = 1:n
+                [ne, nb] = mc_trial(m, eb);
+                st.trials(end + 1, :) = [1, m, eb, ne, nb];
+            end
+            lblSweep.Text = sprintf('MC %s %s bitti', MODES{m + 1}, eb_text(eb));
+            drawnow limitrate
+        end
+        ddMC.Value = 1;
+        draw_ber(); draw_mc(); publish();
+    end
+
+    function S = mc_stats(src, m)
+        % One row per Eb/N0: eb, trials, mean BER, std, CI low, CI high, std/mean %
+        Tr = st.trials(st.trials(:, 1) == src & st.trials(:, 2) == m, :);
+        ebs = unique(Tr(:, 3)).';
+        S = zeros(numel(ebs), 7);
+        for i = 1:numel(ebs)
+            r = Tr(Tr(:, 3) == ebs(i), :);
+            b = r(:, 4) ./ r(:, 5);
+            [lo, hi] = wilson(sum(r(:, 4)), sum(r(:, 5)));
+            mu = mean(b); sd = std(b);
+            S(i, :) = [ebs(i), size(r, 1), mu, sd, lo, hi, 100 * sd / max(mu, eps)];
+        end
+    end
+
+    function T = mc_stats_all(src)
+        T = table();
+        for m = 0:2
+            S = mc_stats(src, m);
+            if isempty(S), continue, end
+            T = [T; table(repmat(MODES(m + 1), size(S, 1), 1), S(:, 1), S(:, 2), S(:, 3), S(:, 4), ...
+                S(:, 5), S(:, 6), S(:, 7), 'VariableNames', {'scheme', 'EbN0_dB', 'trials', ...
+                'mean_BER', 'std_BER', 'CI95_low', 'CI95_high', 'std_over_mean_pct'})]; %#ok<AGROW>
+        end
+    end
+
+    function draw_mc()
+        src = ddMC.Value; m = ddMode.Value; c = C.mode(m + 1, :);
+        Tr = st.trials(st.trials(:, 1) == src & st.trials(:, 2) == m, :);
+        cla(axS);
+        names = {'ESP32 ölçümü (her çerçeve bir deneme)', 'Yazılım MC'};
+        if isempty(Tr)
+            tbl.Data = {};
+            title(axS, sprintf('Monte Carlo, %s: %s için veri yok', MODES{m + 1}, names{src + 1}));
+            return
+        end
+        hold(axS, 'on');
+        b = Tr(:, 4) ./ Tr(:, 5);
+        z = b == 0; b(z) = 1e-5;
+        jit = 0.25 * (rand(size(b)) - 0.5);
+        plot(axS, Tr(~z, 3) + jit(~z), b(~z), '.', 'Color', c, 'MarkerSize', 7);
+        plot(axS, Tr(z, 3) + jit(z), b(z), 'o', 'Color', [0.6 0.6 0.6], 'MarkerSize', 3);
+        S = mc_stats(src, m);
+        lo = max(S(:, 3) - S(:, 4), 1e-5);
+        errorbar(axS, S(:, 1), S(:, 3), S(:, 3) - lo, S(:, 4), 'ks', ...
+            'MarkerFaceColor', 'k', 'MarkerSize', 5, 'LineWidth', 1.1, 'CapSize', 8);
+        f = 0:0.1:12.5;
+        plot(axS, f, theory(m, f), '-', 'Color', c, 'LineWidth', 1);
+        hold(axS, 'off');
+        axS.YScale = 'log'; axS.YLim = [1e-5 1]; axS.XLim = [-0.5 12.5]; grid(axS, 'on');
+        xlabel(axS, 'E_b/N_0 [dB]'); ylabel(axS, 'BER');
+        title(axS, sprintf('Monte Carlo, %s, %s: noktalar = denemeler, siyah = ortalama ± std (gri: 0 hata)', ...
+            MODES{m + 1}, names{src + 1}));
+        D = num2cell(S);
+        for i = 1:size(S, 1)
+            D{i, 1} = sprintf('%.1f', S(i, 1)); D{i, 2} = sprintf('%d', S(i, 2));
+            for j = 3:6, D{i, j} = sprintf('%.2e', S(i, j)); end
+            D{i, 7} = sprintf('%.0f', S(i, 7));
+        end
+        tbl.Data = D;
     end
 end
 
 % ================================ helpers ================================
 function opt = defaults(o)
-    opt.Visible = 'on'; opt.Demo = false; opt.DemoFrames = 0; opt.DemoSweep = false;
+    opt.Visible = 'on'; opt.Demo = false; opt.DemoFrames = 0; opt.DemoSweep = false; opt.RunMC = 0;
     f = fieldnames(o);
     for i = 1:numel(f), opt.(f{i}) = o.(f{i}); end
 end
@@ -474,4 +605,50 @@ end
 
 function s = eb_text(eb)
     if isnan(eb), s = '-'; elseif eb >= 40, s = 'gürültü yok'; else, s = sprintf('%.1f dB', eb); end
+end
+
+function [lo, hi] = wilson(ne, nb)
+%WILSON 95% Wilson score interval for ne errors in nb bits (vectors allowed).
+    z = 1.96;
+    p = ne ./ max(nb, 1);
+    d = 1 + z^2 ./ nb;
+    c = (p + z^2 ./ (2 * nb)) ./ d;
+    w = z * sqrt(p .* (1 - p) ./ nb + z^2 ./ (4 * nb.^2)) ./ d;
+    lo = max(c - w, 0); hi = min(c + w, 1);
+end
+
+function [ne, nb] = mc_trial(m, eb)
+%MC_TRIAL One software Monte Carlo trial = one frame of data (224 symbols)
+%   through an AWGN channel and the same decision rules as the ESP32 RX.
+    ns = 224; g = 10^(min(eb, 40) / 10);
+    switch m
+        case 0      % noncoherent BFSK, Eb = 1: z_sent = 1 + n, z_other = n
+            N0 = 1 / g;
+            n1 = sqrt(N0 / 2) * (randn(ns, 1) + 1j * randn(ns, 1));
+            n0 = sqrt(N0 / 2) * (randn(ns, 1) + 1j * randn(ns, 1));
+            ne = sum(abs(n0) > abs(1 + n1)); nb = ns;
+        case 1      % Gray QPSK, Es = 1, Eb = 1/2
+            b = rand(ns, 2) > 0.5;
+            s = ((1 - 2 * b(:, 1)) + 1j * (1 - 2 * b(:, 2))) / sqrt(2);
+            N0 = 0.5 / g;
+            r = s + sqrt(N0 / 2) * (randn(ns, 1) + 1j * randn(ns, 1));
+            bh = [real(r) < 0, imag(r) < 0];
+            ne = sum(bh(:) ~= b(:)); nb = 2 * ns;
+        otherwise   % Gray 16-QAM, Es = 1, Eb = 1/4, levels {-3,-1,3,1} for bits 00,01,10,11
+            lut = [-3 -1 3 1];
+            b = rand(ns, 4) > 0.5;
+            I = lut(2 * b(:, 1) + b(:, 2) + 1).'; Q = lut(2 * b(:, 3) + b(:, 4) + 1).';
+            N0 = 0.25 / g;
+            r = (I + 1j * Q) / sqrt(10) + sqrt(N0 / 2) * (randn(ns, 1) + 1j * randn(ns, 1));
+            v = r * sqrt(10);
+            bh = [pam4_bits(real(v)), pam4_bits(imag(v))];
+            ne = sum(bh(:) ~= b(:)); nb = 4 * ns;
+    end
+end
+
+function B = pam4_bits(v)
+%   Gray 4-PAM decision, inverse of lut = [-3 -1 3 1] -> bits (b1, b2)
+    B = zeros(numel(v), 2);
+    B(v >= 0, 1) = 1;                       % sign -> first bit
+    B(abs(v) < 2, 2) = 1;                   % inner levels (-1, +1) -> second bit 1
 end

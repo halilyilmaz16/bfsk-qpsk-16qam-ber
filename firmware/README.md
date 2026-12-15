@@ -59,6 +59,8 @@ TX ve RX portlarını seçip **Bağlan**'a bas. Kartlar yokken **Demo** kutusunu
 
 Her ayar değişikliğinden sonraki ilk 2 çerçeve sayılmaz, böylece eski ayarın verisi karışmaz.
 
+**Monte Carlo:** her çerçeve bir deneme sayılıyor. Alttaki grafikte her Eb/N0 adımında çerçeve başına BER'lerin dağılımı (noktalar) ile ortalama ± standart sapma (siyah) görünüyor. Tabloda deneme sayısı, ortalama BER, std, %95 güven aralığı (Wilson, toplam hata/bit üzerinden) ve std/ortalama yer alıyor. "Yazılım MC" ise aynı karar kurallarıyla AWGN kanalında istenen sayıda deneme çalıştırıyor. Böylece donanımın dağılımını saf yazılımın dağılımıyla karşılaştırabilirsin. Kayıt düğmesi Monte Carlo tablolarını da CSV olarak kaydediyor.
+
 ## Protokol (seri, 921600 baud, satır sonu `\n`)
 
 | Yön | Satır |
