@@ -91,8 +91,12 @@ end
 
 function set_chart(mdl, name, codeFile, sampleTime)
 %   Put the code of codeFile into a MATLAB Function block and set its rate.
-    rt = sfroot;
-    ch = rt.find('-isa', 'Stateflow.EMChart', 'Path', [mdl '/' name]);
-    ch.Script = fileread(codeFile);
-    ch.SampleTime = sampleTime;
+    cfg = get_param([mdl '/' name], 'MATLABFunctionConfiguration');
+    cfg.FunctionScript = fileread(codeFile);
+    if strcmp(sampleTime, '-1')
+        cfg.UpdateMethod = 'Inherited';
+    else
+        cfg.UpdateMethod = 'Discrete';      % otherwise TX runs at every solver step
+        cfg.SampleTime = sampleTime;
+    end
 end
