@@ -56,8 +56,11 @@ function mdl = build_esp32_model(mod, overwrite)
     add_block('simulink_hmi_blocks/Knob', [mdl '/EbN0 knob [dB]']);
     set_param([mdl '/EbN0 knob [dB]'], 'Limits', [0 2 12]);
     bind = Simulink.HMI.ParamSourceInfo;
+    % Bind to the variable, not the block: the Constant's Value is the
+    % expression 'EbN0_dB', and a block-parameter binding needs a literal.
     bind.BlockPath = Simulink.BlockPath([mdl '/EbN0 pot']);
-    bind.ParamName = 'Value';
+    bind.VarName = 'EbN0_dB';
+    bind.WksType = 'base';
     set_param([mdl '/EbN0 knob [dB]'], 'Binding', bind);
     blk('Sinks/Display', 'EbN0 [dB]');
     ln('EbN0 pot/1', 'EbN0 [dB]/1');
