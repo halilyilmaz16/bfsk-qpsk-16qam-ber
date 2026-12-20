@@ -8,6 +8,10 @@
 //   GPIO18       symbol clock     -> RX GPIO19 (frame start encodes the scheme)
 //   GPIO35       B10K pot wiper   -> Eb/N0 knob, 0..12 dB in 0.5 dB steps
 //   GPIO2        onboard LED, toggles every frame
+//   GPIO17 (TX2) jammer link     -> ESP32 C GPIO32 (only in the 3-board setup,
+//                hardware/fritzing/esp32_modem_jammer.fzz). Once per frame A sends
+//                "J,<mode>,<Eb/N0 dB>,<sigma>" at 115200 baud, so the jammer board
+//                makes noise with the same std. Harmless when nothing is connected.
 //
 // Serial (921600 baud), commands end with a newline:
 //   M0 / M1 / M2   scheme: BFSK / QPSK / 16-QAM (applied at the next frame)
@@ -19,6 +23,7 @@
 #include "esp_random.h"
 
 const int PIN_SIG = 25, PIN_NOISE = 26, PIN_CLK = 18, PIN_POT = 35, PIN_LED = 2;
+const int PIN_JAM_TX = 17, PIN_JAM_RX = 16;   // UART2 to the jammer board
 const float POT_MAX_DB = 12.0f;
 
 modem::Tx tx;
@@ -64,6 +69,7 @@ void prepareNextSample() {
 
     if (tx.frame_started) {
         Serial.printf("T,%d,%.1f,%d\n", tx.mode, tx.ebn0, potMode ? 0 : 1);
+        Serial2.printf("J,%d,%.1f,%.3f\n", tx.mode, tx.ebn0, tx.sigma);   // ~20 bytes, fits the UART FIFO
         led = !led; digitalWrite(PIN_LED, led);
     }
     if (n == 1 && potMode) {          // pot: once per symbol, used from the next frame
@@ -86,6 +92,7 @@ void prepareNextSample() {
 void setup() {
     Serial.setTxBufferSize(1024);
     Serial.begin(921600);
+    Serial2.begin(115200, SERIAL_8N1, PIN_JAM_RX, PIN_JAM_TX);
     pinMode(PIN_CLK, OUTPUT);
     pinMode(PIN_LED, OUTPUT);
     analogReadResolution(12);

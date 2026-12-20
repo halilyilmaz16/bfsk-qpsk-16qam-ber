@@ -6,6 +6,7 @@
 |---|---|---|
 | `esp32_tx/` | **ESP32 A (verici)** | PRBS9 → BFSK / QPSK / 16-QAM, 8 kHz'de DAC1'den (GPIO25) sinyal ve DAC2'den (GPIO26) Gauss gürültü üretir. Potu (GPIO35) okur ve gürültüyü ona göre ayarlar. Sembol saatini GPIO18'den verir |
 | `esp32_rx/` | **ESP32 B (alıcı)** | GPIO34'ü 8 kHz'de örnekler, korelatörlerle karar verir, PRBS'i bildiği için bit hatalarını sayar ve her çerçevede seri porta yazar |
+| `esp32_jammer/` | **ESP32 C (bozucu, isteğe bağlı)** | Sadece 3 kartlı kurulumda (`hardware/fritzing/esp32_modem_jammer.fzz`). A'nın GPIO17'den gönderdiği σ değerini GPIO32'den alır ve DAC1'den (GPIO25) aynı güçte Gauss gürültü, ton ya da darbe (burst) bozucu üretir. Bu durumda A'nın GPIO26 kablosu takılmaz |
 
 `modem.h` iki klasörde de aynı dosya: modülasyon, eşleme, korelatör ve kanal kestirimi burada. `test/host_test.cpp` aynı kodu PC'de TX → DAC → LM358 → ADC → RX zinciriyle çalıştırıp BER'i teoriyle karşılaştırıyor (`g++ -O2 -std=c++17 -I../esp32_tx host_test.cpp && ./a.out`).
 
@@ -41,6 +42,14 @@ Hangi kartın hangi COM portunda olduğunu not et, GUI'de seçeceksin.
 
 **GUI'yi açmadan önce Serial Monitor'ü kapat.** Bir COM portunu aynı anda tek program açabilir.
 
+## 3b. Bozucu kart (ESP32 C, isteğe bağlı)
+
+1. **ESP32 C**'yi tak, `firmware/esp32_jammer/esp32_jammer.ino` dosyasını yükle (ayarlar A ve B ile aynı).
+2. Kablolar: C `D25` → R3 (A'nın `D26` kablosunun yerine), C `GND` → GND rayı, A `TX2` (GPIO17) → C `D32` (GPIO32). C kendi USB kablosundan beslenir; `VIN`/`3V3` raylara bağlanmaz.
+3. Serial Monitor'de C'nin portunu **115200 baud** ile aç. Her saniye `C,G,12.34,10.0,1` gibi bir satır yazar: bozucu tipi, kullandığı σ, etkin Eb/N0 ve A'dan veri gelip gelmediği (1/0). Son değer 0 ise A `TX2` → C `D32` kablosunu ve ortak GND'yi kontrol et. C'nin kart üstündeki LED'i (GPIO2) bağlantı varken yanar.
+4. C'ye gönderilen komutlar: `G` Gauss gürültü (varsayılan), `T1500` 1500 Hz ton bozucu, `B` darbeli gürültü (4 sembolde 1), `O` kapalı, `K3` gürültüyü A'ya göre +3 dB artır, `S20` A'yı yok say ve σ = 20 kod sabit kullan (`S-1` ile geri dönülür).
+5. Ton ve darbe bozucu, Gauss gürültüyle aynı ortalama güçtedir. Böylece GUI'deki Eb/N0 bu durumlarda sinyal/bozucu oranı (SIR) olarak okunur. `K` kullanılırsa GUI'deki değer C'nin satırındaki etkin Eb/N0 kadar düşük demektir.
+
 ## 4. GUI
 
 ```matlab
@@ -67,6 +76,8 @@ Her ayar değişikliğinden sonraki ilk 2 çerçeve sayılmaz, böylece eski aya
 |---|---|
 | TX → PC | `T,<mod>,<Eb/N0 dB>,<0 pot \| 1 PC>` (her çerçevede bir) |
 | PC → TX | `M0`/`M1`/`M2` (mod), `E8.5` (Eb/N0), `P` (pot), `N` (gürültü yok) |
+| TX → C (GPIO17 → GPIO32, 115200) | `J,<mod>,<Eb/N0 dB>,<σ>` (her çerçevede bir) |
+| C → PC (115200) | `C,<G/T/B/O>,<σ>,<etkin Eb/N0>,<bağlantı 0/1>` (saniyede bir) |
 | RX → PC | `R,<mod>,<çerçeve>,<hata>,<bit>,<ölçülen Eb/N0>` ve `Z,<mod>,x1,y1,...` |
 
 ## Çerçeve ve senkron
