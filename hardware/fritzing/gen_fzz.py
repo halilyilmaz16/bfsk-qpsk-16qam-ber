@@ -2,6 +2,8 @@
 """Generate esp32_modem.fzz: Fritzing breadboard view of the A -> B channel.
 
 Run:  python3 gen_fzz.py            (writes esp32_modem.fzz next to this file)
+      python3 gen_fzz.py --jammer   (writes esp32_modem_jammer.fzz: 3 boards,
+                                     the noise comes from a third ESP32 "C")
 
 The sketch uses Fritzing 1.0 core parts (830-hole breadboard, LM358, resistors,
 ceramic capacitors, 1N5817-style Schottky, 5 mm LEDs, 9 mm pot) plus a custom
@@ -13,11 +15,14 @@ The pin offsets below were measured from the core part SVGs of Fritzing 1.0.1.
 """
 import io
 import os
+import sys
 import zipfile
 from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "esp32_modem.fzz")
+JAMMER = "--jammer" in sys.argv[1:]
+NAME = "esp32_modem_jammer" if JAMMER else "esp32_modem"
+OUT = os.path.join(HERE, NAME + ".fzz")
 
 # --------------------------------------------------------------------------
 # Custom ESP32 part (DOIT ESP32 DEVKIT V1, 30 pins, USB at the bottom)
@@ -297,6 +302,7 @@ def wire(color, a, b, title=None):
 # --------------------------------------------------------------------------
 A = esp32("ESP32_A (TX)", -150.0, -4.5)
 B = esp32("ESP32_B (RX)", 640.0, -4.5)
+C = esp32("ESP32_C (JAMMER)", 230.0, 270.0) if JAMMER else None
 
 U1 = lm358("U1", 20)
 
@@ -319,7 +325,13 @@ wire("purple", "pin21H", "pin22D", "VREF_to_IN+A")   # pin 7 -> pin 3
 
 # summer: DAC1 (signal) and DAC2 (noise) into IN-A (column 21, rows A-D)
 wire("yellow", (A, "D25"), "pin12A", "DAC1_signal")
-wire("green", (A, "D26"), "pin14A", "DAC2_noise")
+if JAMMER:
+    # noise / interference from ESP32 C DAC1; A tells C the noise std over UART2
+    wire("green", (C, "D25"), "pin14A", "C_DAC1_noise")
+    wire("black", (C, "GND"), "pin5X", "GND_C")
+    wire("white", (A, "TX2"), (C, "D32"), "UART_A17_to_C32")
+else:
+    wire("green", (A, "D26"), "pin14A", "DAC2_noise")
 legged("R2", RES_MID, "pin12C", "pin21C", {"resistance": "10kΩ"})
 legged("R3", RES_MID, "pin14B", "pin21B", {"resistance": "10kΩ"})
 wire("blue", "pin20A", "pin26A", "OUT_extend")       # U1 pin 1 -> column 26
@@ -377,7 +389,7 @@ def part_xml(p, n):
     other = ""
     if p["mid"] != BB_MID:   # place schematic / pcb copies on a simple grid
         if p["mid"] == ESP_MID:
-            sx, sy = (0, 0) if p is A else (720, 0)
+            sx, sy = {"ESP32_A (TX)": (0, 0), "ESP32_B (RX)": (720, 0)}.get(p["title"], (0, 220))
         else:
             k = n - 3
             sx, sy = 220 + 120 * (k % 4), 0 + 110 * (k // 4)
@@ -405,13 +417,19 @@ NOTE = ("EE451 ESP32 modem, A -> B direction only (B -> A is the mirror copy wit
         "U1 LM358: summer (R2, R3, Rf 10k, Cf 3.3n), U1B buffers VREF 1.65 V (R6/R7 10k, C3 1u). "
         "Output -> R8 1k -> B GPIO34, D1 1N5819 clamp to B 3V3. Pot wiper -> A GPIO35. "
         "Clock A GPIO18 -> B GPIO19. Buttons on A (GPIO32/33/27/14/13) are not drawn.")
+if JAMMER:
+    NOTE = ("EE451 ESP32 modem with a jammer board, A -> B direction. "
+            "ESP32 C (jammer) DAC1 GPIO25 -> R3 -> summer, in place of A's DAC2 (A GPIO26 left open). "
+            "A sends the noise std to C over UART2: A GPIO17 (TX2) -> C GPIO32 (UART RX), 115200 baud. "
+            "C is powered from its own USB; only its GND goes to the - rail. "
+            "Rest as in esp32_modem.fzz: LM358 summer, VREF 1.65 V, R8 + D1 to B GPIO34, pot on A GPIO35, clock A18 -> B19.")
 
 
 def fz():
     body = "".join(part_xml(p, n) for n, p in enumerate(parts)) + "".join(wire_xml(w) for w in wires)
     note = (f'<instance moduleIdRef="NoteModuleID" modelIndex="{new_idx()}" path=":/resources/parts/core/note.fzp">'
             f'<title>Note1</title><text>{escape(NOTE)}</text><views><breadboardView layer="breadboardNote">'
-            f'<geometry z="5" x="0" y="215" width="585" height="70"/></breadboardView></views></instance>\n')
+            f'<geometry z="5" x="{335 if JAMMER else 0}" y="{250 if JAMMER else 215}" width="{350 if JAMMER else 585}" height="{125 if JAMMER else 70}"/></breadboardView></views></instance>\n')
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n<module fritzingVersion="1.0.1">\n'
             f'<views><view name="breadboardView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>'
             f'<view name="schematicView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>'
@@ -449,7 +467,7 @@ def check_nets():
                 if item is BREADBOARD:
                     a = bb_bus(cid)
                 union(a, b)
-        if item.get("mid") == ESP_MID:
+        if item.get("mid") == ESP_MID:   # the two GND pins are joined on the board
             union((item["title"], "connector13"), (item["title"], "connector28"))
         if "dx" in item:   # a wire joins its two ends
             union((item["title"], "connector0"), (item["title"], "connector1"))
@@ -465,11 +483,11 @@ def check_nets():
 
     expected = {
         "5V": [e(A, "VIN"), u(8), t("C4", 0)],
-        "GND": [e(A, "GND"), e(B, "GND"), u(4), t("C4", 1), t("R7", 1), t("C3", 1), t("POT1 B10K", 2)]
+        "GND": [e(A, "GND"), e(B, "GND")] + ([e(C, "GND")] if JAMMER else []) + [u(4), t("C4", 1), t("R7", 1), t("C3", 1), t("POT1 B10K", 2)]
                + [t(f"LED{k}", 0) for k in range(1, 5)],
         "3V3_A": [e(A, "3V3"), t("R6", 0), t("POT1 B10K", 0)],
         "SIG": [e(A, "D25"), t("R2", 0)],
-        "NOISE": [e(A, "D26"), t("R3", 0)],
+        "NOISE": [e(C, "D25") if JAMMER else e(A, "D26"), t("R3", 0)],
         "SUMJ": [u(2), t("R2", 1), t("R3", 1), t("Rf", 0), t("Cf", 0)],
         "OUT": [u(1), t("Rf", 1), t("Cf", 1), t("R8", 0)],
         "VREF": [u(5), t("R6", 1), t("R7", 0), t("C3", 0)],
@@ -479,6 +497,8 @@ def check_nets():
         "POT": [e(A, "D35"), t("POT1 B10K", 1)],
         "CLK": [e(A, "D18"), e(B, "D19")],
     }
+    if JAMMER:
+        expected["UART"] = [e(A, "TX2"), e(C, "D32")]
     for k, pin in enumerate(["D4", "RX2", "TX2", "D5"]):
         expected[f"LED{k}"] = [e(B, pin), t(f"R{9+k}", 0)]
         expected[f"LED{k}_A"] = [t(f"R{9+k}", 1), t(f"LED{k+1}", 1)]
@@ -495,7 +515,7 @@ def check_nets():
 def main():
     check_nets()
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("esp32_modem.fz", fz())
+        z.writestr(NAME + ".fz", fz())
         z.writestr(f"part.{ESP_FILE}.fzp", esp_fzp())
         z.writestr(f"svg.breadboard.{ESP_FILE}_breadboard.svg", esp_breadboard_svg())
         z.writestr(f"svg.schematic.{ESP_FILE}_schematic.svg", esp_schematic_svg())

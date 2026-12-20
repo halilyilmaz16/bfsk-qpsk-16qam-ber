@@ -12,12 +12,27 @@
 - Only one direction is drawn; the buttons on A are not drawn.
 - The core Schottky and pot parts are generic Fritzing parts (1N5817 body, 9 mm pot); build with the 1N5819 and B10K from the parts list.
 
+## Three boards: ESP32 C as jammer (`esp32_modem_jammer.fzz`)
+
+![Breadboard view, 3 boards](esp32_modem_jammer_breadboard.png)
+
+Same breadboard as above, with a third ESP32 **C** that makes the noise / interference instead of A's DAC2:
+
+| From | To | Wire | Note |
+|---|---|---|---|
+| C `D25` (GPIO25, DAC1) | R3 left end (column 14, row A) | green | replaces the A `D26` → R3 wire; A `D26` stays open |
+| C `GND` | bottom `−` rail (column 5) | black | common ground with A and B |
+| A `TX2` (GPIO17) | C `D32` (GPIO32) | white | UART, 115200 baud: once per frame A sends `J,<mode>,<Eb/N0>,<σ>` |
+
+C is powered from its own USB cable; do **not** connect its `VIN` or `3V3` to the rails. Everything else (pot on A, clock A → B, LM358 summer, R8 + D1, LEDs) is unchanged. C runs `firmware/esp32_jammer`, A runs the normal `firmware/esp32_tx` (it now also sends the σ line on GPIO17).
+
 The schematic and PCB views only have the parts placed on a grid (the connections show as ratsnest lines); the breadboard view is the one to build from.
 
 ## Regenerating
 
 ```
-python3 gen_fzz.py
+python3 gen_fzz.py              # esp32_modem.fzz (2 boards)
+python3 gen_fzz.py --jammer     # esp32_modem_jammer.fzz (3 boards)
 ```
 
-The script writes the `.fzz` (sketch + custom part) and checks its own netlist (21 nets, no opens, no shorts) before writing. To re-render the picture: `xvfb-run -a fritzing -svg DIR` exports every `.fzz` in `DIR` to SVG.
+The script writes the `.fzz` (sketch + custom part) and checks its own netlist (21 nets, 22 with the jammer, no opens, no shorts) before writing. To re-render the picture: `xvfb-run -a fritzing -svg DIR` exports every `.fzz` in `DIR` to SVG.
