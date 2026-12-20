@@ -4,7 +4,8 @@
 // Board: "ESP32 Dev Module" (classic ESP32, ESP-32S). See firmware/README.md.
 //
 // Pins:
-//   GPIO25 DAC1  noise / interference -> R3 -> LM358 summer (takes the place of A's DAC2)
+//   GPIO25 DAC1  noise / interference -> R2 10k -> node -> B GPIO34 (A's signal comes in
+//                through R1 10k; passive summer, no op-amp)
 //   GPIO32       UART RX from ESP32 A GPIO17 (TX2), 115200 baud
 //   GPIO2        onboard LED: on while lines from A arrive
 //   GND          to the breadboard GND rail (common ground with A and B)
