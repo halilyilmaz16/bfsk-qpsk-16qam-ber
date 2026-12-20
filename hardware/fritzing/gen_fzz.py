@@ -2,8 +2,9 @@
 """Generate esp32_modem.fzz: Fritzing breadboard view of the A -> B channel.
 
 Run:  python3 gen_fzz.py            (writes esp32_modem.fzz next to this file)
-      python3 gen_fzz.py --jammer   (writes esp32_modem_jammer.fzz: 3 boards,
-                                     the noise comes from a third ESP32 "C")
+      python3 gen_fzz.py --jammer   (writes esp32_modem_jammer.fzz: 3 boards, no
+                                     op-amp; ESP32 C makes the noise and a passive
+                                     resistor summer adds it to A's signal)
 
 The sketch uses Fritzing 1.0 core parts (830-hole breadboard, LM358, resistors,
 ceramic capacitors, 1N5817-style Schottky, 5 mm LEDs, 9 mm pot) plus a custom
@@ -294,72 +295,194 @@ def wire(color, a, b, title=None):
     return w
 
 
-# --------------------------------------------------------------------------
-# Layout.  Rails: top Y = 3V3 (from ESP32 A), top Z = GND,
-#                 bottom W = 5V (ESP32 A VIN), bottom X = GND.
-# U1 pin 1 at column 20 row E. Pin map: 1 OUTA, 2 IN-A, 3 IN+A, 4 GND,
-# 5 IN+B, 6 IN-B, 7 OUTB, 8 VCC.
-# --------------------------------------------------------------------------
-A = esp32("ESP32_A (TX)", -150.0, -4.5)
-B = esp32("ESP32_B (RX)", 640.0, -4.5)
-C = esp32("ESP32_C (JAMMER)", 230.0, 270.0) if JAMMER else None
+def route(color, a, b, via, title):
+    """Wire from a to b with bendpoints `via` (scene xy). Fritzing stores a bent
+    wire as a chain of straight wires joined end to end."""
+    def end(e):
+        if isinstance(e, str):
+            x, y = hole(e)
+            return x, y, BREADBOARD, e, "breadboardbreadboard"
+        p, pin = e
+        x, y, cid = esp_xy(p, pin)
+        return x, y, p, cid, "breadboard"
+    xa, ya, pa, ca, la = end(a)
+    xb, yb, pb, cb, lb = end(b)
+    pts = [(xa, ya)] + list(via) + [(xb, yb)]
+    segs = []
+    for k in range(len(pts) - 1):
+        (x0, y0), (x1, y1) = pts[k], pts[k + 1]
+        w = {"title": f"{title}_{k+1}" if len(pts) > 2 else title, "idx": new_idx(), "x": x0, "y": y0,
+             "dx": x1 - x0, "dy": y1 - y0, "color": COLORS[color], "conns": {}, "z": 3.5 + len(wires) * 1e-3}
+        wires.append(w)
+        if segs:
+            link(segs[-1], "connector1", "breadboardWire", w, "connector0", "breadboardWire")
+        segs.append(w)
+    link(segs[0], "connector0", "breadboardWire", pa, ca, la)
+    link(segs[-1], "connector1", "breadboardWire", pb, cb, lb)
+    return segs
 
-U1 = lm358("U1", 20)
 
-# power and ground
-wire("red", (A, "VIN"), "pin3W", "5V")
-wire("black", (A, "GND"), "pin3X", "GND_A")
-wire("orange", (A, "3V3"), "pin4Y", "3V3_A")
-wire("black", "pin61Z", "pin61X", "GND_bridge")
-wire("black", (B, "GND"), "pin59X", "GND_B")
-wire("red", "pin20J", "pin17W", "VCC_U1")            # U1 pin 8 -> 5V
-wire("black", "pin23A", "pin23X", "GND_U1")          # U1 pin 4 -> GND
-legged("C4", CAP_MID, "pin20I", "pin19Z", {"capacitance": "100nF"}, lift=0)
+if not JAMMER:
+    # --------------------------------------------------------------------------
+    # Layout.  Rails: top Y = 3V3 (from ESP32 A), top Z = GND,
+    #                 bottom W = 5V (ESP32 A VIN), bottom X = GND.
+    # U1 pin 1 at column 20 row E. Pin map: 1 OUTA, 2 IN-A, 3 IN+A, 4 GND,
+    # 5 IN+B, 6 IN-B, 7 OUTB, 8 VCC.
+    # --------------------------------------------------------------------------
+    A = esp32("ESP32_A (TX)", -150.0, -4.5)
+    B = esp32("ESP32_B (RX)", 640.0, -4.5)
 
-# 1.65 V reference: R6 3V3 -> VREF, R7 VREF -> GND, C3 VREF -> GND, U1B follower
-legged("R6", RES_MID, "pin27Y", "pin23J", {"resistance": "10kΩ"})
-legged("R7", RES_MID, "pin23I", "pin29Z", {"resistance": "10kΩ"})
-legged("C3", CAP_MID, "pin23H", "pin25Z", {"capacitance": "1µF"})
-wire("white", "pin21G", "pin22G", "U1B_follower")    # pin 7 -> pin 6
-wire("purple", "pin21H", "pin22D", "VREF_to_IN+A")   # pin 7 -> pin 3
+    U1 = lm358("U1", 20)
 
-# summer: DAC1 (signal) and DAC2 (noise) into IN-A (column 21, rows A-D)
-wire("yellow", (A, "D25"), "pin12A", "DAC1_signal")
-if JAMMER:
-    # noise / interference from ESP32 C DAC1; A tells C the noise std over UART2
-    wire("green", (C, "D25"), "pin14A", "C_DAC1_noise")
-    wire("black", (C, "GND"), "pin5X", "GND_C")
-    wire("white", (A, "TX2"), (C, "D32"), "UART_A17_to_C32")
-else:
+    # power and ground
+    wire("red", (A, "VIN"), "pin3W", "5V")
+    wire("black", (A, "GND"), "pin3X", "GND_A")
+    wire("orange", (A, "3V3"), "pin4Y", "3V3_A")
+    wire("black", "pin61Z", "pin61X", "GND_bridge")
+    wire("black", (B, "GND"), "pin59X", "GND_B")
+    wire("red", "pin20J", "pin17W", "VCC_U1")            # U1 pin 8 -> 5V
+    wire("black", "pin23A", "pin23X", "GND_U1")          # U1 pin 4 -> GND
+    legged("C4", CAP_MID, "pin20I", "pin19Z", {"capacitance": "100nF"}, lift=0)
+
+    # 1.65 V reference: R6 3V3 -> VREF, R7 VREF -> GND, C3 VREF -> GND, U1B follower
+    legged("R6", RES_MID, "pin27Y", "pin23J", {"resistance": "10kΩ"})
+    legged("R7", RES_MID, "pin23I", "pin29Z", {"resistance": "10kΩ"})
+    legged("C3", CAP_MID, "pin23H", "pin25Z", {"capacitance": "1µF"})
+    wire("white", "pin21G", "pin22G", "U1B_follower")    # pin 7 -> pin 6
+    wire("purple", "pin21H", "pin22D", "VREF_to_IN+A")   # pin 7 -> pin 3
+
+    # summer: DAC1 (signal) and DAC2 (noise) into IN-A (column 21, rows A-D)
+    wire("yellow", (A, "D25"), "pin12A", "DAC1_signal")
     wire("green", (A, "D26"), "pin14A", "DAC2_noise")
-legged("R2", RES_MID, "pin12C", "pin21C", {"resistance": "10kΩ"})
-legged("R3", RES_MID, "pin14B", "pin21B", {"resistance": "10kΩ"})
-wire("blue", "pin20A", "pin26A", "OUT_extend")       # U1 pin 1 -> column 26
-legged("Rf", RES_MID, "pin21D", "pin26D", {"resistance": "10kΩ"}, lift=0)
-legged("Cf", CAP_MID, "pin21A", "pin26B", {"capacitance": "3.3nF"}, lift=-6)
+    legged("R2", RES_MID, "pin12C", "pin21C", {"resistance": "10kΩ"})
+    legged("R3", RES_MID, "pin14B", "pin21B", {"resistance": "10kΩ"})
+    wire("blue", "pin20A", "pin26A", "OUT_extend")       # U1 pin 1 -> column 26
+    legged("Rf", RES_MID, "pin21D", "pin26D", {"resistance": "10kΩ"}, lift=0)
+    legged("Cf", CAP_MID, "pin21A", "pin26B", {"capacitance": "3.3nF"}, lift=-6)
 
-# output: R8 1k -> GPIO34 node (column 32), D1 clamp to B 3V3
-legged("R8", RES_MID, "pin26C", "pin32C", {"resistance": "1kΩ"})
-legged("D1", DIODE_MID, "pin28B", "pin32B", {"part number": "1N5819"})   # cathode, anode
-wire("yellow", "pin32A", (B, "D34"), "ADC_GPIO34")
-wire("orange", "pin28A", (B, "3V3"), "D1_to_3V3_B")
+    # output: R8 1k -> GPIO34 node (column 32), D1 clamp to B 3V3
+    legged("R8", RES_MID, "pin26C", "pin32C", {"resistance": "1kΩ"})
+    legged("D1", DIODE_MID, "pin28B", "pin32B", {"part number": "1N5819"})   # cathode, anode
+    wire("yellow", "pin32A", (B, "D34"), "ADC_GPIO34")
+    wire("orange", "pin28A", (B, "3V3"), "D1_to_3V3_B")
 
-# Eb/N0 pot on A: ends to 3V3 and GND, wiper to GPIO35
-pot("POT1 B10K", 5, "J")
-wire("orange", "pin5G", "pin9Y", "POT_3V3")
-wire("black", "pin7G", "pin10Z", "POT_GND")
-wire("brown", "pin6H", (A, "D35"), "POT_wiper_GPIO35")
+    # Eb/N0 pot on A: ends to 3V3 and GND, wiper to GPIO35
+    pot("POT1 B10K", 5, "J")
+    wire("orange", "pin5G", "pin9Y", "POT_3V3")
+    wire("black", "pin7G", "pin10Z", "POT_GND")
+    wire("brown", "pin6H", (A, "D35"), "POT_wiper_GPIO35")
 
-# symbol clock A GPIO18 -> B GPIO19
-wire("blue", (A, "D18"), (B, "D19"), "CLOCK_18_to_19")
+    # symbol clock A GPIO18 -> B GPIO19
+    wire("blue", (A, "D18"), (B, "D19"), "CLOCK_18_to_19")
 
-# LEDs on B: GPIO4, 16 (RX2), 17 (TX2), 5 -> 330 ohm -> LED -> GND
-for k, pin in enumerate(["D4", "RX2", "TX2", "D5"]):
-    c = 36 + 6 * k
-    wire("grey", (B, pin), f"pin{c}J", f"LED{k}_{pin}")
-    legged(f"R{9+k}", RES_MID, f"pin{c}I", f"pin{c+5}I", {"resistance": "330Ω"})
-    legged(f"LED{k+1}", LED_MID, f"pin{c+4}G", f"pin{c+5}G", {"color": "Red (633nm)"})  # cathode, anode
-    wire("black", f"pin{c+4}H", f"pin{c+4}Z", f"LED{k}_GND")
+    # LEDs on B: GPIO4, 16 (RX2), 17 (TX2), 5 -> 330 ohm -> LED -> GND
+    for k, pin in enumerate(["D4", "RX2", "TX2", "D5"]):
+        c = 36 + 6 * k
+        wire("grey", (B, pin), f"pin{c}J", f"LED{k}_{pin}")
+        legged(f"R{9+k}", RES_MID, f"pin{c}I", f"pin{c+5}I", {"resistance": "330Ω"})
+        legged(f"LED{k+1}", LED_MID, f"pin{c+4}G", f"pin{c+5}G", {"color": "Red (633nm)"})  # cathode, anode
+        wire("black", f"pin{c+4}H", f"pin{c+4}Z", f"LED{k}_GND")
+
+# --------------------------------------------------------------------------
+# Jammer layout (--jammer): three boards, no op-amp.
+#   A DAC1 (GPIO25) -> R1 10k -+-> B GPIO34 (ADC)
+#   C DAC1 (GPIO25) -> R2 10k -+
+#                              +-> C1 3.3 nF -> GND
+# The node is the average of the two DAC voltages, so it always stays inside
+# 0..3.3 V (no clamp, no 5 V) and the signal-to-noise ratio is the same as with
+# the op-amp summer. R1 || R2 with C1 is a 9.6 kHz low-pass.
+# Rails: bottom W (red, +) = 3V3 of A, bottom X (blue, -) = GND,
+#        top Z (blue, -) = GND; top Y unused. Both GND pins of A are used, so
+#        A's board joins the two GND rails.
+# All wires are horizontal / vertical. Wires that come from outside the board
+# enter at the gap columns of the power rails (2, 8, 14, ...), so they do not
+# pass over a rail hole.
+# --------------------------------------------------------------------------
+if JAMMER:
+    def cx(col):
+        return hole(f"pin{col}A")[0]
+
+    A = esp32("ESP32_A (TX)", -160.0, -4.5)
+    B = esp32("ESP32_B (RX)", 640.0, -4.5)
+    C = esp32("ESP32_C (JAMMER)", 292.65, -250.0)
+
+    def py(p, pin):
+        return esp_xy(p, pin)[1]
+
+    # --- A, left-side pins: around the bottom of A, nested lanes ---------
+    route("black", (A, "GND"), "pin4X", [(-169, py(A, "GND")), (-169, 205), (cx(4), 205)], "GND_A_bottom")
+    route("yellow", (A, "D25"), "pin38A", [(-178, py(A, "D25")), (-178, 214), (cx(38), 214)], "A_DAC1_signal")
+    route("brown", (A, "D35"), "pin50A", [(-187, py(A, "D35")), (-187, 223), (cx(50), 223)], "POT_wiper_GPIO35")
+
+    # --- A, right-side pins --------------------------------------------------
+    route("orange", (A, "3V3"), "pin3W", [(-28, py(A, "3V3")), (-28, hole("pin3W")[1])], "3V3_A")
+    k28 = ESP_PINS.index("GND", 15)                    # right-side GND of A
+    ax, ay = A["x"] + esp_pin_xy(k28)[0], A["y"] + esp_pin_xy(k28)[1]
+    # right GND of A -> top GND rail (Z); written by hand because it is the 2nd GND pin
+    segs = []
+    for (x0, y0), (x1, y1) in zip([(ax, ay), (-37, ay), (-37, -11), (cx(3), -11)],
+                                  [(-37, ay), (-37, -11), (cx(3), -11), hole("pin3Z")]):
+        w = {"title": f"GND_A_top_{len(segs)+1}", "idx": new_idx(), "x": x0, "y": y0, "dx": x1 - x0,
+             "dy": y1 - y0, "color": COLORS["black"], "conns": {}, "z": 3.5 + len(wires) * 1e-3}
+        wires.append(w)
+        if segs:
+            link(segs[-1], "connector1", "breadboardWire", w, "connector0", "breadboardWire")
+        segs.append(w)
+    link(segs[0], "connector0", "breadboardWire", A, f"connector{k28}", "breadboard")
+    link(segs[-1], "connector1", "breadboardWire", BREADBOARD, "pin3Z", "breadboardbreadboard")
+
+    c_rx_y, c_dac_y = py(C, "D32"), py(C, "D25")
+    route("white", (A, "TX2"), (C, "D32"), [(-46, py(A, "TX2")), (-46, -20), (cx(32) - 9, -20),
+                                            (cx(32) - 9, c_rx_y)], "UART_A17_to_C32")
+    route("blue", (A, "D18"), (B, "D19"), [(-55, py(A, "D18")), (-55, -270), (760, -270),
+                                           (760, py(B, "D19"))], "CLOCK_18_to_19")
+
+    # --- C (jammer) ----------------------------------------------------------
+    route("green", (C, "D25"), "pin32J", [(cx(32), c_dac_y)], "C_DAC1_noise")
+    kc = ESP_PINS.index("GND", 15)
+    cgx, cgy = C["x"] + esp_pin_xy(kc)[0], C["y"] + esp_pin_xy(kc)[1]
+    segs = []
+    for (x0, y0), (x1, y1) in zip([(cgx, cgy), (cx(43), cgy)], [(cx(43), cgy), hole("pin43Z")]):
+        w = {"title": f"GND_C_{len(segs)+1}", "idx": new_idx(), "x": x0, "y": y0, "dx": x1 - x0,
+             "dy": y1 - y0, "color": COLORS["black"], "conns": {}, "z": 3.5 + len(wires) * 1e-3}
+        wires.append(w)
+        if segs:
+            link(segs[-1], "connector1", "breadboardWire", w, "connector0", "breadboardWire")
+        segs.append(w)
+    link(segs[0], "connector0", "breadboardWire", C, f"connector{kc}", "breadboard")
+    link(segs[-1], "connector1", "breadboardWire", BREADBOARD, "pin43Z", "breadboardbreadboard")
+
+    # --- passive summer, node = column 44 (both halves, joined by a jumper) --
+    legged("R2", RES_MID, "pin32H", "pin44H", {"resistance": "10kΩ"})
+    wire("purple", "pin44F", "pin44E", "NODE_jumper")
+    legged("R1", RES_MID, "pin38C", "pin44C", {"resistance": "10kΩ"})
+    legged("C1", CAP_MID, "pin44A", "pin45X", {"capacitance": "3.3nF"}, lift=8)
+    route("yellow", "pin44J", (B, "D34"), [(cx(44), -8), (620, -8), (620, py(B, "D34"))], "NODE_to_B_GPIO34")
+
+    # --- B ground ------------------------------------------------------------
+    route("black", (B, "GND"), "pin61X", [(600, py(B, "GND")), (600, hole("pin61X")[1])], "GND_B")
+
+    # --- Eb/N0 pot: 3V3 end col 49, wiper col 50, GND end col 51 --------------
+    pot("POT1 B10K", 49, "E")
+    wire("orange", "pin49A", "pin49W", "POT_3V3")     # hops over the GND rail
+    wire("black", "pin51A", "pin51X", "POT_GND")
+
+    NOTE_XY, NOTE_WH = (-160, 245), (420, 95)
+
+    def EXPECTED_JAMMER(e, t):
+        return {
+            "GND": [e(A, "GND"), e(B, "GND"), e(C, "GND"), t("C1", 1), t("POT1 B10K", 2)],
+            "3V3_A": [e(A, "3V3"), t("POT1 B10K", 0)],
+            "SIG": [e(A, "D25"), t("R1", 0)],
+            "NOISE": [e(C, "D25"), t("R2", 0)],
+            "NODE": [e(B, "D34"), t("R1", 1), t("R2", 1), t("C1", 0)],
+            "POT": [e(A, "D35"), t("POT1 B10K", 1)],
+            "CLK": [e(A, "D18"), e(B, "D19")],
+            "UART": [e(A, "TX2"), e(C, "D32")],
+        }
+else:
+    NOTE_XY, NOTE_WH = (0, 215), (585, 70)
+
 
 # --------------------------------------------------------------------------
 # Write .fz
@@ -418,18 +541,19 @@ NOTE = ("EE451 ESP32 modem, A -> B direction only (B -> A is the mirror copy wit
         "Output -> R8 1k -> B GPIO34, D1 1N5819 clamp to B 3V3. Pot wiper -> A GPIO35. "
         "Clock A GPIO18 -> B GPIO19. Buttons on A (GPIO32/33/27/14/13) are not drawn.")
 if JAMMER:
-    NOTE = ("EE451 ESP32 modem with a jammer board, A -> B direction. "
-            "ESP32 C (jammer) DAC1 GPIO25 -> R3 -> summer, in place of A's DAC2 (A GPIO26 left open). "
-            "A sends the noise std to C over UART2: A GPIO17 (TX2) -> C GPIO32 (UART RX), 115200 baud. "
-            "C is powered from its own USB; only its GND goes to the - rail. "
-            "Rest as in esp32_modem.fzz: LM358 summer, VREF 1.65 V, R8 + D1 to B GPIO34, pot on A GPIO35, clock A18 -> B19.")
+    NOTE = ("EE451 ESP32 modem, 3 boards, no op-amp. ESP32 C (jammer) makes the noise. "
+            "A GPIO25 -> R1 10k and C GPIO25 -> R2 10k meet at column 44 -> B GPIO34, "
+            "C1 3.3 nF to GND. A TX2 (GPIO17) -> C GPIO32: UART 115200, noise level. "
+            "Pot on A GPIO35, clock A GPIO18 -> B GPIO19. Bottom + rail = 3V3 of A, "
+            "both - rails = GND. B and C are powered from their own USB. "
+            "LEDs on B and buttons on A are not drawn.")
 
 
 def fz():
     body = "".join(part_xml(p, n) for n, p in enumerate(parts)) + "".join(wire_xml(w) for w in wires)
     note = (f'<instance moduleIdRef="NoteModuleID" modelIndex="{new_idx()}" path=":/resources/parts/core/note.fzp">'
             f'<title>Note1</title><text>{escape(NOTE)}</text><views><breadboardView layer="breadboardNote">'
-            f'<geometry z="5" x="{335 if JAMMER else 0}" y="{250 if JAMMER else 215}" width="{350 if JAMMER else 585}" height="{125 if JAMMER else 70}"/></breadboardView></views></instance>\n')
+            f'<geometry z="5" x="{NOTE_XY[0]}" y="{NOTE_XY[1]}" width="{NOTE_WH[0]}" height="{NOTE_WH[1]}"/></breadboardView></views></instance>\n')
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n<module fritzingVersion="1.0.1">\n'
             f'<views><view name="breadboardView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>'
             f'<view name="schematicView" backgroundColor="#ffffff" gridSize="0.1in" showGrid="1" alignToGrid="1" viewFromBelow="0"/>'
@@ -481,13 +605,13 @@ def check_nets():
     def t(title, c):
         return (title, f"connector{c}")
 
-    expected = {
+    expected = EXPECTED_JAMMER(e, t) if JAMMER else {
         "5V": [e(A, "VIN"), u(8), t("C4", 0)],
-        "GND": [e(A, "GND"), e(B, "GND")] + ([e(C, "GND")] if JAMMER else []) + [u(4), t("C4", 1), t("R7", 1), t("C3", 1), t("POT1 B10K", 2)]
+        "GND": [e(A, "GND"), e(B, "GND"), u(4), t("C4", 1), t("R7", 1), t("C3", 1), t("POT1 B10K", 2)]
                + [t(f"LED{k}", 0) for k in range(1, 5)],
         "3V3_A": [e(A, "3V3"), t("R6", 0), t("POT1 B10K", 0)],
         "SIG": [e(A, "D25"), t("R2", 0)],
-        "NOISE": [e(C, "D25") if JAMMER else e(A, "D26"), t("R3", 0)],
+        "NOISE": [e(A, "D26"), t("R3", 0)],
         "SUMJ": [u(2), t("R2", 1), t("R3", 1), t("Rf", 0), t("Cf", 0)],
         "OUT": [u(1), t("Rf", 1), t("Cf", 1), t("R8", 0)],
         "VREF": [u(5), t("R6", 1), t("R7", 0), t("C3", 0)],
@@ -497,9 +621,7 @@ def check_nets():
         "POT": [e(A, "D35"), t("POT1 B10K", 1)],
         "CLK": [e(A, "D18"), e(B, "D19")],
     }
-    if JAMMER:
-        expected["UART"] = [e(A, "TX2"), e(C, "D32")]
-    for k, pin in enumerate(["D4", "RX2", "TX2", "D5"]):
+    for k, pin in ([] if JAMMER else enumerate(["D4", "RX2", "TX2", "D5"])):
         expected[f"LED{k}"] = [e(B, pin), t(f"R{9+k}", 0)]
         expected[f"LED{k}_A"] = [t(f"R{9+k}", 1), t(f"LED{k+1}", 1)]
     roots = {}

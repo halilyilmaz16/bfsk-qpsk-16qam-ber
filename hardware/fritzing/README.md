@@ -12,19 +12,31 @@
 - Only one direction is drawn; the buttons on A are not drawn.
 - The core Schottky and pot parts are generic Fritzing parts (1N5817 body, 9 mm pot); build with the 1N5819 and B10K from the parts list.
 
-## Three boards: ESP32 C as jammer (`esp32_modem_jammer.fzz`)
+## Three boards, no op-amp: ESP32 C as jammer (`esp32_modem_jammer.fzz`)
 
 ![Breadboard view, 3 boards](esp32_modem_jammer_breadboard.png)
 
-Same breadboard as above, with a third ESP32 **C** that makes the noise / interference instead of A's DAC2:
+ESP32 C makes the noise / interference. Because it is a separate board, the LM358 is not needed: a passive resistor summer adds the two DAC outputs.
 
-| From | To | Wire | Note |
-|---|---|---|---|
-| C `D25` (GPIO25, DAC1) | R3 left end (column 14, row A) | green | replaces the A `D26` → R3 wire; A `D26` stays open |
-| C `GND` | bottom `−` rail (column 5) | black | common ground with A and B |
-| A `TX2` (GPIO17) | C `D32` (GPIO32) | white | UART, 115200 baud: once per frame A sends `J,<mode>,<Eb/N0>,<σ>` |
+```
+A GPIO25 (signal) ── R1 10k ──┬── B GPIO34 (ADC)
+C GPIO25 (noise)  ── R2 10k ──┤
+                              └── C1 3.3 nF ── GND
+```
 
-C is powered from its own USB cable; do **not** connect its `VIN` or `3V3` to the rails. Everything else (pot on A, clock A → B, LM358 summer, R8 + D1, LEDs) is unchanged. C runs `firmware/esp32_jammer`, A runs the normal `firmware/esp32_tx` (it now also sends the σ line on GPIO17).
+The node voltage is the average of the two DACs, so it always stays inside 0–3.3 V (no 5 V, no clamp diode, no VREF) and the signal-to-noise ratio is the same as with the op-amp summer. The signal reaches the ADC at half amplitude and not inverted; the RX estimates gain and phase from the training symbols, so the firmware does not change. R1 ∥ R2 with C1 is a 9.6 kHz low-pass.
+
+| From | To | Note |
+|---|---|---|
+| A `D25` (GPIO25, DAC1) | R1 → column 44 | signal |
+| C `D25` (GPIO25, DAC1) | R2 → column 44 (top half, purple jumper to the bottom half) | noise |
+| column 44 | B `D34` (GPIO34) | ADC input; C1 3.3 nF from column 44 to GND |
+| A `TX2` (GPIO17) | C `D32` (GPIO32) | UART 115200: once per frame A sends `J,<mode>,<Eb/N0>,<σ>` |
+| A `D18` | B `D19` | symbol clock |
+| A `D35` | pot wiper | pot ends to 3V3 (bottom `+` rail, from A `3V3`) and GND |
+| A `GND` (both), B `GND`, C `GND` | `−` rails | common ground; A's two GND pins join the top and bottom `−` rails |
+
+B and C are powered from their own USB cables; only A's `3V3` goes to a rail. All wires are drawn horizontal / vertical, and wires that come from outside the breadboard enter at the gap columns of the power rails. The LEDs on B (GPIO4/16/17/5 through 330 Ω) and the buttons on A are left out of this drawing; add them as in `esp32_modem.fzz` if you want them.
 
 The schematic and PCB views only have the parts placed on a grid (the connections show as ratsnest lines); the breadboard view is the one to build from.
 
@@ -35,4 +47,4 @@ python3 gen_fzz.py              # esp32_modem.fzz (2 boards)
 python3 gen_fzz.py --jammer     # esp32_modem_jammer.fzz (3 boards)
 ```
 
-The script writes the `.fzz` (sketch + custom part) and checks its own netlist (21 nets, 22 with the jammer, no opens, no shorts) before writing. To re-render the picture: `xvfb-run -a fritzing -svg DIR` exports every `.fzz` in `DIR` to SVG.
+The script writes the `.fzz` (sketch + custom part) and checks its own netlist (21 nets; 8 for the jammer drawing; no opens, no shorts) before writing. To re-render the picture: `xvfb-run -a fritzing -svg DIR` exports every `.fzz` in `DIR` to SVG.
