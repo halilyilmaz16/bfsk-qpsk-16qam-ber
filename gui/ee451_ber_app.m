@@ -9,6 +9,8 @@ function fig = ee451_ber_app(options)
 %       .ExportDir  folder for PNG snapshots after AutoRun (default '')
 %   Results: getappdata(fig,'EE451Results') -> struct with fields
 %   bfsk, qpsk, qam16 (each a 1x3 struct array, one entry per Eb/N0).
+%   Monte Carlo sweep: getappdata(fig,'EE451MonteCarlo') -> struct array with
+%   one entry per scheme (dB, nErr, nBits, ber, theory vectors).
 %
 %   Self-contained: one file, base MATLAB only (no toolboxes, no src/).
 %   Every scheme uses the same idea:
@@ -22,6 +24,8 @@ function fig = ee451_ber_app(options)
 %          so the default 16-QAM run reproduces qam16_gui.m exactly.
 %   Each scheme's three experiments use the same bits and the same standard
 %   noise samples (seeded RandStream); only the noise amplitude changes.
+%   The Monte Carlo tab instead draws new bits and new noise at every Eb/N0
+%   point (default step 0.01 dB), so its points are independent trials.
 
     if nargin < 1, options = struct(); end
     options = app_options(options);
@@ -33,6 +37,8 @@ function fig = ee451_ber_app(options)
     sel = [1 1 1];
     stripFirst = 1;     % first bit shown in the error strip
     cur = find(strcmp({S.key}, options.Scheme));
+    mc = [];            % last Monte Carlo sweep (one struct per scheme)
+    mcStop = false;     % set by the Stop button, read inside the sweep
 
     % ======================= WINDOW =======================
     fig = uifigure('Name', 'EE451 BER Lab: BFSK, QPSK, 16-QAM', ...
@@ -179,6 +185,7 @@ function fig = ee451_ber_app(options)
     tabExp = uitab(tabs, 'Title', '  Experiment  ', 'BackgroundColor', C.card);
     tabSig = uitab(tabs, 'Title', '  Signals  ', 'BackgroundColor', C.card);
     tabCmp = uitab(tabs, 'Title', '  Compare schemes  ', 'BackgroundColor', C.card);
+    tabMC = uitab(tabs, 'Title', '  Monte Carlo  ', 'BackgroundColor', C.card);
     tabAbout = uitab(tabs, 'Title', '  About  ', 'BackgroundColor', C.card);
 
     E = uigridlayout(tabExp, [4 2]);
@@ -252,6 +259,49 @@ function fig = ee451_ber_app(options)
         'ColumnWidth', {150, 90, 190, 80, 'auto'}, 'RowName', {}, 'Tag', 'EE451Compare');
     cmpTbl.Layout.Row = 3; cmpTbl.Layout.Column = [1 3];
 
+    M = uigridlayout(tabMC, [4 1]);
+    M.RowHeight = {50, 22, '1x', 118};
+    M.Padding = [10 10 10 10];
+    set_bg(M, C.card);
+    MF = uigridlayout(M, [2 9]);
+    MF.Layout.Row = 1; MF.Padding = [0 0 0 0];
+    MF.RowHeight = {18, 26}; MF.RowSpacing = 2; MF.ColumnSpacing = 6;
+    MF.ColumnWidth = {110, 72, 72, 72, 100, 110, '1x', 62, 72};
+    set_bg(MF, C.card);
+    mcNames = {'Schemes', 'from (dB)', 'to (dB)', 'step (dB)', 'min. errors', 'max. bits/point'};
+    for i = 1:6
+        lb = uilabel(MF, 'Text', mcNames{i}, 'FontColor', C.muted);
+        lb.Layout.Row = 1; lb.Layout.Column = i;
+    end
+    mcScheme = uidropdown(MF, 'Items', [{'All three'}, {S.name}], 'ItemsData', 0:3, ...
+        'Value', 0, 'Tag', 'EE451MCScheme');
+    mcScheme.Layout.Row = 2; mcScheme.Layout.Column = 1;
+    mcFrom = mc_field(2, 0, [-10 30], '%g', 'EE451MCFrom', 'off');
+    mcTo = mc_field(3, 12, [-10 30], '%g', 'EE451MCTo', 'off');
+    mcStep = mc_field(4, 0.01, [0.001 10], '%g', 'EE451MCStep', 'off');
+    mcMinErr = mc_field(5, 200, [1 1e6], '%d', 'EE451MCMinErrors', 'on');
+    mcMaxBits = mc_field(6, 1e6, [100 1e9], '%d', 'EE451MCMaxBits', 'on');
+    mcRunBtn = uibutton(MF, 'Text', 'Run Monte Carlo', 'FontWeight', 'bold', ...
+        'BackgroundColor', C.header, 'FontColor', [1 1 1], 'Tag', 'EE451MCRun', ...
+        'ButtonPushedFcn', @(~, ~) run_monte_carlo());
+    mcRunBtn.Layout.Row = 2; mcRunBtn.Layout.Column = 7;
+    mcStopBtn = uibutton(MF, 'Text', 'Stop', 'Enable', 'off', 'Tag', 'EE451MCStop', ...
+        'ButtonPushedFcn', @(~, ~) stop_monte_carlo());
+    mcStopBtn.Layout.Row = 2; mcStopBtn.Layout.Column = 8;
+    mcSaveBtn = uibutton(MF, 'Text', 'Save...', 'Enable', 'off', 'Tag', 'EE451MCSave', ...
+        'Tooltip', 'save the points as CSV and the plot as PNG', ...
+        'ButtonPushedFcn', @(~, ~) save_monte_carlo());
+    mcSaveBtn.Layout.Row = 2; mcSaveBtn.Layout.Column = 9;
+    mcInfo = uilabel(M, 'FontColor', C.muted, 'Tag', 'EE451MCInfo', 'Text', ...
+        ['Each point: new random bits + new noise → count errors until "min. errors" ' ...
+         'or "max. bits" → BER = errors / bits.']);
+    mcInfo.Layout.Row = 2;
+    axMC = uiaxes(M); axMC.Layout.Row = 3;
+    mcTbl = uitable(M, 'ColumnName', {'Scheme', 'Points', 'Bits simulated', 'Bit errors', ...
+        'Errors / expected by theory', 'Points with 0 errors', ...
+        'Eb/N0 at BER = 1e-3: simulated', 'theory'}, 'RowName', {}, 'Tag', 'EE451MCTable');
+    mcTbl.Layout.Row = 4;
+
     A = uigridlayout(tabAbout, [1 1]);
     A.Padding = [14 14 14 14];
     set_bg(A, C.card);
@@ -264,6 +314,7 @@ function fig = ee451_ber_app(options)
     end
     apply_scheme();
     draw_compare();
+    draw_monte_carlo();
 
     if options.AutoRun
         run_all();
@@ -425,6 +476,7 @@ function fig = ee451_ber_app(options)
         if busy, state = 'off'; end
         runBtn.Enable = state;
         runAllBtn.Enable = state;
+        mcRunBtn.Enable = state;
         for j = 1:3
             schemeBtn(j).Enable = state;
         end
@@ -680,6 +732,134 @@ function fig = ee451_ber_app(options)
         cmpTbl.Data = rows;
     end
 
+    % ======================= MONTE CARLO SWEEP =======================
+    function h = mc_field(col, value, limits, fmt, tag, whole)
+        h = uieditfield(MF, 'numeric', 'Value', value, 'Limits', limits, ...
+            'RoundFractionalValues', whole, 'ValueDisplayFormat', fmt, 'Tag', tag);
+        h.Layout.Row = 2; h.Layout.Column = col;
+    end
+
+    function run_monte_carlo()
+        set_busy(true);
+        mcStop = false;
+        mcStopBtn.Enable = 'on';
+        mcSaveBtn.Enable = 'off';
+        restore = onCleanup(@() finish_monte_carlo()); %#ok<NASGU>
+        try
+            dB = mc_grid(mcFrom.Value, mcTo.Value, mcStep.Value);
+            which = mcScheme.Value;
+            if which == 0, which = 1:3; end
+            minErr = mcMinErr.Value;
+            maxBits = mcMaxBits.Value;
+            [bitStream, noiseStream] = make_streams(seedEdit.Value);
+            mc = repmat(mc_empty(S(1), dB), 1, numel(which));
+            for q = 1:numel(which)
+                mc(q) = mc_empty(S(which(q)), dB);
+            end
+            lines = draw_monte_carlo();
+            tabs.SelectedTab = tabMC;
+            total = numel(which)*numel(dB);
+            clock = tic; shown = 0;
+            for q = 1:numel(which)
+                for j = 1:numel(dB)
+                    [mc(q).nErr(j), mc(q).nBits(j)] = mc_point(mc(q).key, dB(j), ...
+                        minErr, maxBits, bitStream, noiseStream);
+                    mc(q).ber(j) = mc(q).nErr(j) / mc(q).nBits(j);
+                    if toc(clock) - shown > 0.3
+                        shown = toc(clock);
+                        update_line(lines(q), mc(q));
+                        done = (q-1)*numel(dB) + j;
+                        mcInfo.Text = sprintf('%s at %.2f dB: point %d of %d (%.0f s)', ...
+                            mc(q).name, dB(j), done, total, shown);
+                        drawnow;                    % also lets the Stop button run
+                        if ~isvalid(fig), return; end
+                        if mcStop, break; end
+                    end
+                end
+                if mcStop, break; end
+            end
+            draw_monte_carlo();
+            setappdata(fig, 'EE451MonteCarlo', mc);
+            word = 'Done';
+            if mcStop, word = 'Stopped'; end
+            mcInfo.Text = sprintf('%s: %d of %d points, %.3g bits in %.0f s, step %g dB.', ...
+                word, nnz([mc.nBits]), total, sum([mc.nBits]), toc(clock), mcStep.Value);
+            set_status([word ': Monte Carlo sweep. See the "Monte Carlo" tab.'], C.good);
+        catch err
+            report_error(err);
+        end
+    end
+
+    function stop_monte_carlo()
+        mcStop = true;
+    end
+
+    function finish_monte_carlo()
+        if ~isvalid(fig), return; end
+        mcStopBtn.Enable = 'off';
+        if ~isempty(mc) && any([mc.nBits] > 0), mcSaveBtn.Enable = 'on'; end
+        set_busy(false);
+    end
+
+    function lines = draw_monte_carlo()
+        ax = axMC;
+        reset_axes(ax, C);
+        ax.YScale = 'log';
+        xlabel(ax, 'E_b/N_0 (dB)');
+        ylabel(ax, 'BER (bit error rate)');
+        lines = gobjects(1, numel(mc));
+        if isempty(mc)
+            ax.XLim = [0 12]; ax.YLim = [1e-6 1];
+            title(ax, 'Monte Carlo BER curve: press "Run Monte Carlo"');
+            mcTbl.Data = cell(0, 8);
+            return
+        end
+        dB = mc(1).dB;
+        for q = 1:numel(mc)
+            color = S(strcmp({S.key}, mc(q).key)).accent;
+            lines(q) = plot(ax, NaN, NaN, '.-', 'Color', blend(color, 0.35), ...
+                'MarkerSize', 5, 'DisplayName', [mc(q).name ' Monte Carlo (points joined)']);
+            update_line(lines(q), mc(q));
+        end
+        for q = 1:numel(mc)
+            color = S(strcmp({S.key}, mc(q).key)).accent;
+            plot(ax, dB, mc(q).theory, '--', 'Color', 0.55*color, 'LineWidth', 1.6, ...
+                'DisplayName', [mc(q).name ' theory']);
+        end
+        if numel(dB) > 1, ax.XLim = dB([1 end]); end
+        ax.YLim = [1e-6 1];
+        legend(ax, 'Location', 'southwest', 'FontSize', 10);
+        if numel(dB) > 1
+            spacing = sprintf('every %g dB', round((dB(2) - dB(1))*1e6)/1e6);
+        else
+            spacing = 'single point';
+        end
+        title(ax, sprintf('Monte Carlo BER, %d E_b/N_0 points per scheme (%s)', ...
+            numel(dB), spacing));
+        mcTbl.Data = mc_summary(mc, S);
+    end
+
+    function update_line(h, one)
+        y = one.ber;
+        y(one.nErr == 0) = NaN;         % a log axis cannot show BER = 0
+        h.XData = one.dB;
+        h.YData = y;
+    end
+
+    function save_monte_carlo()
+        [file, folder] = uiputfile('*.csv', 'Save Monte Carlo results', 'monte_carlo_ber.csv');
+        if isequal(file, 0), return; end
+        try
+            target = fullfile(folder, file);
+            mc_write_csv(target, mc);
+            [~, base] = fileparts(file);
+            exportgraphics(axMC, fullfile(folder, [base '.png']), 'Resolution', 200);
+            mcInfo.Text = ['Saved ' target ' and ' base '.png'];
+        catch err
+            report_error(err);
+        end
+    end
+
     function export_snapshots()
         if ~isfolder(options.ExportDir)
             mkdir(options.ExportDir);
@@ -880,6 +1060,105 @@ function out = run_iq(s, p, dB)
     bitsHat = demap_bits(s.key, rx);
     out = pack_result(s, p, dB, bits, bitsHat, Eb, N0, sPrev, rPrev);
     out.rx = rx; out.tx = tx;
+end
+
+% ======================= MONTE CARLO =======================
+function dB = mc_grid(from, to, step)
+    if to < from
+        error('ee451:MCRange', 'Monte Carlo: "to" must not be below "from".');
+    end
+    n = floor((to - from)/step + 1e-6);
+    if n + 1 > 10001
+        error('ee451:MCRange', 'Monte Carlo: %d points is too many (limit 10001). Use a larger step.', n + 1);
+    end
+    dB = round((from + (0:n)*step)*1e6)/1e6;
+end
+
+function one = mc_empty(s, dB)
+    z = zeros(size(dB));
+    one = struct('key', s.key, 'name', s.name, 'dB', dB, 'nErr', z, 'nBits', z, ...
+        'ber', NaN(size(dB)), 'theory', theory_ber(s.theory, dB));
+end
+
+function [nErr, nBits] = mc_point(key, dB, minErr, maxBits, bitStream, noiseStream)
+% One Monte Carlo point: send new random bits through new noise until minErr
+% errors are counted or maxBits bits are used.
+% The noise is added at the correlator outputs instead of on every waveform
+% sample. For orthogonal carriers/tones the correlator turns white noise into
+% exactly this Gaussian variable, so the BER is that of run_bfsk and run_iq
+% with about 100 times fewer random numbers.
+    g = 10^(dB/10);                             % Eb/N0, linear
+    switch key
+        case 'bfsk', k = 1;
+        case 'qpsk', k = 2;
+        case 'qam16', k = 4;
+    end
+    nErr = 0; nBits = 0;
+    block = 20000;
+    maxBits = max(k, k*floor(maxBits/k));       % whole symbols
+    while nErr < minErr && nBits < maxBits
+        n = min(block, maxBits - nBits);
+        bits = randi(bitStream, [0 1], n, 1);
+        if strcmp(key, 'bfsk')                  % d = z1 - z2, scaled so Eb = 1: var = N0
+            d = (2*bits - 1) + sqrt(1/g)*randn(noiseStream, n, 1);
+            bitsHat = double(d > 0);
+        else                                    % Es = 1: N0/2 = 1/(2*k*g) per axis
+            w = randn(noiseStream, n/k, 2);
+            rx = map_bits(key, bits) + sqrt(1/(2*k*g))*(w(:, 1) + 1j*w(:, 2));
+            bitsHat = demap_bits(key, rx);
+        end
+        nErr = nErr + sum(bits ~= bitsHat);
+        nBits = nBits + n;
+        block = min(2*block, 200000);           % larger blocks where errors are rare
+    end
+end
+
+function rows = mc_summary(mc, S)
+    rows = cell(numel(mc), 8);
+    for q = 1:numel(mc)
+        one = mc(q);
+        ran = one.nBits > 0;
+        expected = sum(one.nBits .* one.theory);
+        ratio = '-';
+        if expected > 0, ratio = sprintf('%.4f', sum(one.nErr)/expected); end
+        x = mc_crossing(one, 1e-3);
+        cross = '-';
+        if ~isnan(x), cross = sprintf('%.2f dB', x); end
+        s = S(strcmp({S.key}, one.key));
+        rows(q, :) = {one.name, nnz(ran), sprintf('%.3g', sum(one.nBits)), ...
+            sprintf('%d', sum(one.nErr)), ratio, nnz(ran & one.nErr == 0), cross, ...
+            sprintf('%.2f dB', ebn0_for_ber(s.theory, 1e-3))};
+    end
+end
+
+function x = mc_crossing(one, target)
+% Eb/N0 where the simulated curve crosses target: quadratic fit of log10(BER)
+% through all points within a factor of 5, so single-point noise averages out.
+    x = NaN;
+    near = one.nErr > 0 & one.ber > target/5 & one.ber < target*5;
+    if nnz(near) < 5 || min(one.ber(near)) > target || max(one.ber(near)) < target
+        return
+    end
+    mid = mean(one.dB(near));
+    c = polyfit(one.dB(near) - mid, log10(one.ber(near)), 2);
+    span = [min(one.dB(near)) max(one.dB(near))] - mid;
+    f = @(v) polyval(c, v) - log10(target);
+    if f(span(1))*f(span(2)) < 0
+        x = mid + fzero(f, span);
+    end
+end
+
+function mc_write_csv(file, mc)
+    fid = fopen(file, 'w');
+    if fid < 0, error('ee451:Save', 'Cannot write %s.', file); end
+    closeFile = onCleanup(@() fclose(fid)); %#ok<NASGU>
+    fprintf(fid, 'scheme,EbN0_dB,bits,errors,BER_monte_carlo,BER_theory\n');
+    for q = 1:numel(mc)
+        for j = find(mc(q).nBits > 0)
+            fprintf(fid, '%s,%.6g,%d,%d,%.6e,%.6e\n', mc(q).key, mc(q).dB(j), ...
+                mc(q).nBits(j), mc(q).nErr(j), mc(q).ber(j), mc(q).theory(j));
+        end
+    end
 end
 
 function out = pack_result(s, p, dB, bits, bitsHat, Eb, N0, sPrev, rPrev)
@@ -1299,7 +1578,8 @@ function lines = about_text()
         '  2. Set the bit count and three Eb/N0 values, then press Run.', ...
         '  3. Experiment tab: BER curve, receiver view, table and an error strip (pick the bit range).', ...
         '  4. Signals tab: correlator outputs and the transmitted/received waveform.', ...
-        '  5. "Run all 3" runs every scheme and fills the Compare schemes tab.', '', ...
+        '  5. "Run all 3" runs every scheme and fills the Compare schemes tab.', ...
+        '  6. Monte Carlo tab: BER measured at every Eb/N0 step (0.01 dB) and joined into a curve.', '', ...
         'NOTES', ...
         '  • The same seed gives the same bits and the same standard noise samples at every Eb/N0,', ...
         '    so only the noise amplitude changes between the three experiments.', ...

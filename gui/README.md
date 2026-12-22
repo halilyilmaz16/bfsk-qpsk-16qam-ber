@@ -6,7 +6,16 @@ Run `start_app` from the project root, or `ee451_ber_app` from this folder. It i
 
 1. Pick **BFSK**, **QPSK** or **16-QAM** on the left. Each scheme keeps its own settings (bit count, three Eb/N0 values, T, fs, fc, seed).
 2. Press **Run** for the selected scheme or **Run all 3** for every scheme.
-3. Tabs: **Experiment** (BER curve, receiver view, table, error strip with a selectable bit range: start bit, length 50–1000, ◀ ▶ paging and "Next error"), **Signals** (correlator outputs and waveforms), **Compare schemes** (all curves and measured points on one plot, signal-space diagrams, Eb/N0 for BER = 10⁻³), **About**.
+3. Tabs: **Experiment** (BER curve, receiver view, table, error strip with a selectable bit range: start bit, length 50–1000, ◀ ▶ paging and "Next error"), **Signals** (correlator outputs and waveforms), **Compare schemes** (all curves and measured points on one plot, signal-space diagrams, Eb/N0 for BER = 10⁻³), **Monte Carlo**, **About**.
+
+### Monte Carlo tab
+
+For every Eb/N0 value from "from" to "to" (default 0 to 12 dB, step 0.01 dB) the app sends new random bits through new noise and counts errors until "min. errors" (200) or "max. bits/point" (10⁶) is reached. BER = errors / bits. The points are joined into the measured curve and drawn with the theory line.
+
+- The step only sets how dense the points are. Accuracy comes from the number of errors per point: the relative standard error is about 1/√errors, so 200 errors give about 7%. Neighbouring 0.01 dB points differ by less than that in theory, so the measured curve looks slightly jagged. Raise "min. errors" and "max. bits/point" for a smoother curve.
+- Points with 0 errors cannot be drawn on a log axis and leave a gap; the table counts them.
+- Noise is added at the correlator outputs, which for orthogonal carriers and tones is statistically the same as adding it to every waveform sample, and much faster. T, fs and fc are therefore not used here. The random seed on the left is used.
+- Results: `getappdata(fig,'EE451MonteCarlo')`, or **Save...** for CSV + PNG. An example run is in [`../results/monte_carlo`](../results/monte_carlo/README.md).
 
 | Scheme | Transmitter | Receiver | Defaults |
 |---|---|---|---|
