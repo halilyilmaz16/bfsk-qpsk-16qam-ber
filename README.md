@@ -10,13 +10,14 @@ We implement BFSK, QPSK and 16-QAM modulators/demodulators in MATLAB, simulate b
 start_app          % from the repository root
 ```
 
-`start_app` opens [`gui/ee451_ber_app.m`](gui/ee451_ber_app.m): one window with a scheme selector (BFSK, QPSK, 16-QAM) and four tabs.
+`start_app` opens [`gui/ee451_ber_app.m`](gui/ee451_ber_app.m): one window with a scheme selector (BFSK, QPSK, 16-QAM) and five tabs.
 
 | Tab | What it shows |
 |---|---|
 | Experiment | BER curve (theory line, measured points), the receiver's view (BFSK decision histogram or QPSK/16-QAM constellation), a results table and an error strip with a selectable bit range (start bit, length, ◀ ▶ paging, jump to next error) |
 | Signals | Correlator outputs (BFSK signal space and decision variable, I/Q level histograms) and the transmitted vs received waveform of the first 4 symbols |
 | Compare schemes | All theory curves on one plot with every measured point, ideal signal-space diagrams and the Eb/N0 each scheme needs for BER = 10⁻³ |
+| Monte Carlo | BER measured at every Eb/N0 step (default 0 to 12 dB in 0.01 dB steps, 1201 points per scheme) and joined into a curve over the theory line; Stop and Save (CSV + PNG) buttons |
 | About | Signal chain, formulas, how to use, team |
 
 **Run all 3** runs every scheme with its own settings and fills the comparison. The app is a single file that needs only base MATLAB (no toolboxes), so it can be copied anywhere. Every scheme uses a real passband signal and correlator receiver; with its default settings the 16-QAM run reproduces `qam16_gui` exactly (5629, 1105 and 4 bit errors). `src/test_ee451_app.m` exercises the GUI through its callbacks.

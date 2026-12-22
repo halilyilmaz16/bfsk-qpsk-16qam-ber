@@ -71,6 +71,24 @@ function test_ee451_app
     ne = find1('EE451StripNextError'); ne.ButtonPushedFcn(ne, []);
     k = wrong(find(wrong > 100, 1));
     assert(start.Value <= k && k <= start.Value + 99, 'Next error must be inside the window.');
+
+    % Monte Carlo tab: 0.01 dB grid, close to theory, bad range recovers.
+    set1 = @(tag, v) set(find1(tag), 'Value', v);
+    set1('EE451MCFrom', 0); set1('EE451MCTo', 2); set1('EE451MCStep', 0.01);
+    set1('EE451MCMaxBits', 20000);
+    go = find1('EE451MCRun'); go.ButtonPushedFcn(go, []);
+    m = getappdata(f, 'EE451MonteCarlo');
+    assert(numel(m) == 3 && all(arrayfun(@(o) numel(o.dB), m) == 201));
+    assert(max(abs(diff(m(1).dB) - 0.01)) < 1e-9 && all([m.nBits] > 0));
+    for j = 1:3
+        ratio = sum(m(j).nErr) / sum(m(j).nBits .* m(j).theory);
+        assert(abs(ratio - 1) < 0.02, '%s Monte Carlo is far from theory.', m(j).name);
+    end
+    stop = find1('EE451MCStop'); save1 = find1('EE451MCSave');
+    assert(strcmp(go.Enable, 'on') && strcmp(stop.Enable, 'off') && strcmp(save1.Enable, 'on'));
+    set1('EE451MCTo', -5); go.ButtonPushedFcn(go, []);
+    assert(startsWith(status.Text, 'Error:') && strcmp(go.Enable, 'on'));
+
     [files, products] = matlab.codetools.requiredFilesAndProducts( ...
         fullfile(root, 'gui', 'ee451_ber_app.m'));
     assert(numel(files) == 1 && numel(products) == 1 && strcmp(products.Name, 'MATLAB'));
