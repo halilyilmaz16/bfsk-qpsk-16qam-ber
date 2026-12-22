@@ -60,9 +60,14 @@ function test_ee451_app
     for j = 1:numel(ax)
         if contains(strjoin(cellstr(ax(j).Title.String)), 'Where are the errors'), strip = ax(j); end
     end
-    assert(isequal(strip.XLim, [4999.5 5100.5]) && contains(strip.Title.String, 'bits 5000–5099'));
+    assert(isequal(strip.XLim, [4999.5 5099.5]) && contains(strip.Title.String, 'bits 5000–5099'));
     nxt = find1('EE451StripNext'); nxt.ButtonPushedFcn(nxt, []);
     assert(start.Value == 5100);
+    prv = find1('EE451StripPrev'); prv.ButtonPushedFcn(prv, []);
+    assert(start.Value == 5000);
+    len.Value = 200; len.ValueChangedFcn(len, []);
+    assert(start.Value == 5000, 'Changing the length must keep the start bit.');
+    len.Value = 100; len.ValueChangedFcn(len, []);
     start.Value = 1e6; start.ValueChangedFcn(start, []);
     assert(start.Value == 9901, 'Start must be clamped to the last full window.');
     data = getappdata(f, 'EE451Results'); one = data.bfsk(1);
