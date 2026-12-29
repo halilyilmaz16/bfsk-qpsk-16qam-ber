@@ -222,13 +222,13 @@ function fig = ee451_ber_app(options)
     lb.Layout.Column = 6;
     stripLen = uidropdown(GD, 'Items', {'50', '100', '200', '500', '1000'}, ...
         'ItemsData', [50 100 200 500 1000], 'Value', 200, 'Enable', 'off', ...
-        'Tag', 'EE451StripLength', 'ValueChangedFcn', @(~, ~) strip_show(stripFirst));
+        'Tag', 'EE451StripLength', 'ValueChangedFcn', @(~, ~) strip_page(0));
     stripLen.Layout.Column = 7;
     stripPrev = uibutton(GD, 'Text', '◀', 'Enable', 'off', 'Tag', 'EE451StripPrev', ...
-        'Tooltip', 'previous bits', 'ButtonPushedFcn', @(~, ~) strip_show(stripFirst - stripLen.Value));
+        'Tooltip', 'previous bits', 'ButtonPushedFcn', @(~, ~) strip_page(-1));
     stripPrev.Layout.Column = 8;
     stripNext = uibutton(GD, 'Text', '▶', 'Enable', 'off', 'Tag', 'EE451StripNext', ...
-        'Tooltip', 'next bits', 'ButtonPushedFcn', @(~, ~) strip_show(stripFirst + stripLen.Value));
+        'Tooltip', 'next bits', 'ButtonPushedFcn', @(~, ~) strip_page(1));
     stripNext.Layout.Column = 9;
     stripErr = uibutton(GD, 'Text', 'Next error ▶|', 'Enable', 'off', ...
         'Tag', 'EE451StripNextError', 'Tooltip', 'jump to the next wrong bit after this window', ...
@@ -639,6 +639,11 @@ function fig = ee451_ber_app(options)
         stripFirst = first;
         stripStart.Value = first;
         draw_strip(axStrip, one, C, first, len);
+    end
+
+    function strip_page(direction)
+    % Read stripFirst here: an anonymous callback would keep its initial value.
+        strip_show(stripFirst + direction*stripLen.Value);
     end
 
     function strip_next_error()
